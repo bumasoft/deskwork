@@ -1,0 +1,12 @@
+# one checkout, the same bytes on every machine
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.dmg binary
+*.jsonl text eol=lf

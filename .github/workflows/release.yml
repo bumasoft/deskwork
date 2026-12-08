@@ -1,0 +1,128 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  # A tag pushed by someone who has not paid Apple must not read as a broken build. This job decides, says
+  # so in the run summary, and the release job below is skipped when the answer is no. Nothing is published
+  # either way — the point is that an open-source project without a Developer ID never looks red for it.
+  guard:
+    name: can this tag be signed?
+    runs-on: ubuntu-latest
+    outputs:
+      signing: ${{ steps.check.outputs.signing }}
+    steps:
+      - id: check
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$CSC_LINK" ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            echo "signing=yes" >> "$GITHUB_OUTPUT"
+            echo "Signing credentials are configured — the release job will run." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "signing=no" >> "$GITHUB_OUTPUT"
+            {
+              echo "### No release was built, and none was expected"
+              echo
+              echo "This project does not pay for an Apple Developer Program membership, so a \`v*\` tag does not"
+              echo "produce a download. Nothing is broken and nothing was published."
+              echo
+              echo "DeskWork installs by being built: [docs/installing.md](../blob/main/docs/installing.md)."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  release:
+    name: signed, notarized DMG
+    needs: guard
+    if: needs.guard.outputs.signing == 'yes'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      CSC_LINK: ${{ secrets.CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version check compares HEAD's tag with package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.19"
+          cache: npm
+
+      - name: every credential is present
+        run: |
+          for v in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            if [ -z "${!v}" ]; then
+              echo "::error::secret $v is not set while the others are — see docs/release.md"
+              exit 1
+            fi
+          done
+
+      - name: install
+        run: npm ci
+
+      - name: syntax
+        run: npm run check
+
+      - name: probes (no browser, no server)
+        run: npm test
+
+      - name: fetch pinned assistant
+        run: npm run fetch:pi
+
+      - name: assistant smoke
+        run: npm run test:assistant
+
+      - name: version, changelog and tag agree
+        run: npm run build:check
+
+      - name: build, sign and notarize
+        run: npx electron-builder --mac --publish never
+
+      - name: the DMG's app is signed, notarized and stapled
+        run: |
+          APP="dist/mac-arm64/DeskWork.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          xcrun stapler validate "$APP"
+          spctl --assess --type execute -vv "$APP"
+
+      - name: checksums
+        run: |
+          cd dist
+          shasum -a 256 *.dmg > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: draft release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          files: |
+            dist/*.dmg
+            dist/SHA256SUMS.txt
+          body: |
+            DeskWork for macOS 13 or later, Apple silicon.
+
+            Download the `.dmg`, open it, and drag DeskWork to Applications. The app is signed with a
+            Developer ID and notarized by Apple, so Gatekeeper opens it without a warning.
+
+            Verify the download if you like:
+
+            ```
+            shasum -a 256 -c SHA256SUMS.txt
+            ```
+
+            On first launch, DeskWork asks for a model provider's API key. Nothing else is required,
+            and nothing leaves this Mac except the work you hand the assistant.

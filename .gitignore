@@ -1,0 +1,25 @@
+# runtime state — a desk is the human's, never the repository's
+workspaces/
+tools/probe/workspaces/
+server/pi-home/
+logs/
+models/
+vendor/
+*.tmp
+*.log
+
+# macOS
+.DS_Store
+
+# agent scratch
+.claude/
+
+# build output
+dist/
+site/dist/
+node_modules/
+*.dmg
+
+# editors
+.idea/
+.vscode/

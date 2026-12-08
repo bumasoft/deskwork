@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Dictation probe — is this browser's speech service alive?</title>
+<link rel="stylesheet" href="/app.css" />
+<style>
+  /* the app's palette comes from app.css; this page only needs a calm column */
+  body { margin: 0; padding: 26px 20px 60px; background: var(--paper); color: var(--ink); font: 14px/1.6 var(--serif); }
+  .probe { max-width: 780px; margin: 0 auto; }
+  h1 { font: 700 21px var(--serif); margin: 0 0 4px; }
+  .sub { color: var(--ink-soft); font-style: italic; margin: 0 0 18px; }
+  .card { border: 1px solid var(--paper-edge); border-radius: 10px; background: #fffefa; padding: 14px 16px; margin-bottom: 12px; box-shadow: var(--card-shadow); }
+  .card h2 { font: 700 15px var(--serif); margin: 0 0 2px; }
+  .card p { margin: 0 0 10px; font-size: 13px; color: var(--ink-soft); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button.run { font: 700 13px var(--sans); padding: 8px 14px; border-radius: 8px; border: 1px solid var(--brass); background: #fdeedb; color: var(--accent-ink); cursor: pointer; }
+  button.run:disabled { opacity: .45; cursor: default; }
+  button.ghost { font: 600 12px var(--sans); padding: 6px 11px; border-radius: 7px; border: 1px solid var(--paper-edge); background: #fffdf4; color: var(--accent-ink); cursor: pointer; }
+  .verdict { font: 600 13px var(--sans); margin-top: 9px; min-height: 18px; }
+  .verdict.bad { color: var(--red); } .verdict.good { color: #2c7a4b; } .verdict.mid { color: var(--accent-ink); }
+  pre.ev { margin: 9px 0 0; padding: 8px 9px; border: 1px dashed var(--paper-edge); border-radius: 8px; background: #fffdf4; color: var(--ink-soft); font: 10.5px/1.55 var(--mono); white-space: pre-wrap; word-break: break-word; max-height: 190px; overflow: auto; }
+  .legend { font: 11px/1.6 var(--mono); color: var(--ink-soft); }
+</style>
+</head>
+<body>
+<div class="probe">
+  <h1>Dictation probe</h1>
+  <p class="sub">Three ways of asking this browser to transcribe one sentence, from the plainest to the way
+     DeskWork does it. Whichever one answers is the shape the app should be using; if none of them answer,
+     the speech service in this browser is dead and no page code can fix it.</p>
+
+  <div class="card">
+    <h2>1 · the textbook minimal call</h2>
+    <p>No microphone request from the page, no continuous mode, no interim results — the eight lines every
+       Web Speech demo uses. If this one works and the others don't, our settings are the problem.</p>
+    <div class="row"><button class="run" data-run="minimal">run 1</button><span class="verdict" id="v-minimal"></span></div>
+    <pre class="ev hidden" id="e-minimal"></pre>
+  </div>
+
+  <div class="card">
+    <h2>2 · continuous, with interim results</h2>
+    <p>Same, but <code>continuous = true</code> and <code>interimResults = true</code> — what a dictation
+       box needs to keep going and show words as they form. Some builds implement only the plain case.</p>
+    <div class="row"><button class="run" data-run="continuous">run 2</button><span class="verdict" id="v-continuous"></span></div>
+    <pre class="ev hidden" id="e-continuous"></pre>
+  </div>
+
+  <div class="card">
+    <h2>3 · exactly what DeskWork does</h2>
+    <p>The page opens the microphone itself, watches its level for a second so we can see it is carrying
+       sound, releases it, then starts the recogniser in continuous mode — the exact recipe DeskWork's
+       first attempt uses.</p>
+    <div class="row"><button class="run" data-run="koin">run 3</button><span class="verdict" id="v-koin"></span></div>
+    <pre class="ev hidden" id="e-koin"></pre>
+  </div>
+
+  <div class="row" style="margin-top:16px">
+    <button class="ghost" id="copy">copy everything</button>
+    <button class="ghost" id="copy-server">read what the server logged</button>
+    <span class="verdict" id="env"></span>
+  </div>
+  <p class="legend" id="note">Each run listens for six seconds — speak a whole sentence while it says
+     <i>listening</i>. Results are logged through the same recorder the voice panel uses, so they land in
+     <code>logs/voice-*.jsonl</code> and in the assistant's <code>curl 'http://127.0.0.1:8787/api/voice-log?n=8'</code>.</p>
+</div>
+
+<script src="/voicelog.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const LISTEN_MS = 6000;
+let busy = false;
+
+function log(tag, detail) {
+  const line = `${tag}${detail ? "  " + detail : ""}`;
+  const box = document.getElementById("e-" + current);
+  if (box) { box.classList.remove("hidden"); box.textContent += line + "\n"; box.scrollTop = box.scrollHeight; }
+  try { window.VL && VL.ev("probe:" + current + " " + tag, detail); } catch {}
+}
+function verdict(kind, text) {
+  const v = document.getElementById("v-" + current);
+  v.textContent = text; v.className = "verdict " + kind;
+}
+let current = "", events = [], t0 = 0;
+
+function listen(kind, { continuous, interim, captureFirst }) {
+  return new Promise(async (resolve) => {
+    current = kind; events = []; t0 = Date.now();
+    const pre = document.getElementById("e-" + kind);
+    pre.textContent = ""; pre.classList.remove("hidden");
+    document.getElementById("v-" + kind).textContent = "listening — speak a whole sentence";
+    document.getElementById("v-" + kind).className = "verdict mid";
+    if (!SR) { verdict("bad", "this browser has no SpeechRecognition at all"); return resolve(); }
+
+    if (captureFirst) {
+      // the whole point of this run: capture is opened, measured and handed back BEFORE start(),
+      // exactly as the app's plain recipe does — so the recogniser gets the device to itself
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        log("capture", window.VL ? VL.trackSettings(stream) : "opened");
+        const AC = window.AudioContext || window.webkitAudioContext;
+        let peak = 0;
+        let ctx = null;
+        if (AC) {
+          ctx = new AC();
+          if (ctx.resume) await ctx.resume().catch(() => {});
+          const src = ctx.createMediaStreamSource(stream);
+          const an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an);
+          const buf = new Uint8Array(an.fftSize);
+          await new Promise((r) => {
+            const tick = setInterval(() => {
+              an.getByteTimeDomainData(buf);
+              let s = 0; for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; s += v * v; }
+              peak = Math.max(peak, Math.sqrt(s / buf.length));
+            }, 120);
+            setTimeout(() => { clearInterval(tick); r(); }, 1200);
+          });
+          try { src.disconnect(); an.disconnect(); } catch {}
+        }
+        for (const t of stream.getTracks()) t.stop();
+        if (ctx && ctx.close) ctx.close().catch(() => {});
+        log("level", `peak ${Math.round(peak * 100)}% — ${peak > 0.01 ? "the input is carrying sound" : "nothing on this input"}`);
+        document.getElementById("v-" + kind).textContent = "microphone released — now asking the recogniser";
+      } catch (e) { log("capture failed", e.name); }
+    }
+
+    const rec = new SR();
+    rec.lang = navigator.language || "en-US";
+    rec.continuous = continuous;
+    rec.interimResults = interim;
+    let words = "";
+    const stamp = (name) => { events.push(name); log(`+${Date.now() - t0}ms`, name); };
+    for (const n of ["start", "audiostart", "soundstart", "soundend", "speechstart", "speechend", "nomatch"])
+      rec["on" + n] = () => stamp(n);
+    rec.onresult = (e) => {
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const t = (e.results[i][0] && e.results[i][0].transcript) || "";
+        if (t.trim()) { words += t.trim() + " "; stamp(`result “${t.trim().slice(0, 60)}”${e.results[i].isFinal ? " (final)" : " (interim)"}`); }
+        else stamp("result (empty)");
+      }
+    };
+    rec.onerror = (e) => stamp("error " + (e.error || "unknown"));
+    rec.onend = () => { stamp("end"); done(); };
+    function done() {
+      clearTimeout(kill);
+      try { rec.onend = null; rec.stop(); } catch {}
+      const first = events[0] || "";
+      if (words.trim()) verdict("good", `it works — heard “${words.trim().slice(0, 70)}”`);
+      else if (!events.length) verdict("bad", "silence: the engine never reported anything at all — the service behind it is not answering");
+      else if (/no-speech|nomatch/.test(events.join(" ")) && !/soundstart|speechstart/.test(events.join(" ")))
+        verdict("bad", "it says no-speech without ever reporting a microphone — nothing was captured");
+      else if (/soundstart|speechstart/.test(events.join(" ")))
+        verdict("bad", "it opened the microphone and heard sound, then returned no words — the recogniser itself");
+      else verdict("bad", `it reported ${first} and then nothing — the service stopped there`);
+      resolve();
+    }
+    const kill = setTimeout(() => { log("+" + (Date.now() - t0) + "ms", "probe window closed"); done(); }, LISTEN_MS);
+    try { rec.start(); } catch (e) { log("start() threw", `${e.name}${e.message ? " — " + e.message : ""}`); verdict("bad", `start() threw ${e.name}`); resolve(); }
+  });
+}
+
+for (const b of document.querySelectorAll("button.run")) b.addEventListener("click", async () => {
+  if (busy) return;
+  busy = true;
+  document.querySelectorAll("button.run").forEach((x) => (x.disabled = true));
+  try {
+    if (window.VL) VL.start({ desk: "voice-probe", page: location.origin, run: b.dataset.run });
+    const cfg = {
+      minimal:      { continuous: false, interim: false, captureFirst: false },
+      continuous:   { continuous: true,  interim: true,  captureFirst: false },
+      koin:         { continuous: true,  interim: true,  captureFirst: true  },
+    }[b.dataset.run];
+    await listen(b.dataset.run, cfg);
+    try { await window.VL.flush("probe run " + b.dataset.run); } catch {}
+  } finally {
+    busy = false;
+    document.querySelectorAll("button.run").forEach((x) => (x.disabled = false));
+  }
+});
+
+$("#copy").addEventListener("click", async () => {
+  const text = ["minimal", "continuous", "koin"].map((k) =>
+    `### run ${k}\n${document.getElementById("v-" + k).textContent || "not run"}\n${document.getElementById("e-" + k).textContent}`
+  ).join("\n");
+  const head = `${navigator.userAgent}\n${document.getElementById("env").textContent}\n\n`;
+  try { await navigator.clipboard.writeText(head + text); $("#note").textContent = "copied — every line above is on your clipboard"; }
+  catch { $("#note").textContent = "the browser refused the clipboard; select the lines and copy them by hand"; }
+});
+$("#copy-server").addEventListener("click", async () => {
+  try { $("#note").textContent = await window.VL.tail(6); }
+  catch (e) { $("#note").textContent = `the server did not answer (${e.message})`; }
+});
+
+document.getElementById("env").textContent = SR
+  ? "SpeechRecognition: present" : "SpeechRecognition: MISSING in this browser";
+try { window.VL && window.VL.start({ desk: "voice-probe", page: location.origin, run: "opened" }); } catch {}
+</script>
+</body>
+</html>

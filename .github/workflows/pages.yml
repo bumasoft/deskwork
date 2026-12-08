@@ -1,0 +1,65 @@
+name: docs
+
+# The documentation site — https://bumasoft.github.io/deskwork/
+#
+# The site is generated from the Markdown in this repository by scripts/build-site.mjs: no framework,
+# no dependencies, no install step. That is why this workflow runs `npm run site:build` directly —
+# there is nothing to `npm ci` for a build that only reads files and writes HTML.
+#
+# Deploying needs Pages to be enabled for this repository with **Source: GitHub Actions**
+# (Settings ▸ Pages, or `gh api -X POST repos/bumasoft/deskwork/pages -f build_type=workflow`).
+# The build itself fails on a broken internal link or anchor, so a red run means the published site
+# would have been wrong, not that the runner was unhappy.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# NO `paths:` FILTER, AND THAT IS DELIBERATE. The public repository is replaced on every publish by a
+# single commit with no parent (scripts/make-public-history.sh). GitHub evaluates a path filter against
+# the commits in the push, and a parentless commit has no "changed files" to match — the first publish
+# of this workflow reached the repository with the filter in place and silently started nothing. A build
+# that runs on every push costs about twenty seconds; a docs deploy that depends on how the history was
+# shaped costs a debugging session.
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build the site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.19"
+
+      - name: build (fails on a broken link)
+        run: npm run site:build
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/dist
+
+  deploy:
+    name: deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,60 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: unit probes and hygiene
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.19"
+          cache: npm
+
+      - name: install
+        run: npm ci
+
+      - name: syntax
+        run: npm run check
+
+      - name: lint (undefined names, duplicate keys, unreachable code)
+        run: npm run lint
+
+      - name: probes (no browser, no server)
+        run: npm test
+
+      - name: fetch pinned assistant
+        run: npm run fetch:pi
+
+      - name: assistant smoke (bundled pi speaks RPC)
+        run: npm run test:assistant
+
+      - name: no machine paths in tracked files
+        run: |
+          if git grep -nE '(/Users/[A-Za-z]|/home/[a-z])' -- .; then
+            echo "::error::a tracked file names a machine path"
+            exit 1
+          fi
+
+      - name: no obvious secrets in tracked files
+        run: |
+          # a credential is a long random run, not a prefix: the probe suite pastes
+          # `sk-or-v1-probe-probe-…` on purpose, and a scanner that fires on a placeholder
+          # trains people to ignore it
+          if git grep -nIE '(sk-[A-Za-z0-9_-]*[A-Za-z0-9]{16,}[A-Za-z0-9_-]*|ghp_[A-Za-z0-9]{20,}|BEGIN [A-Z ]*PRIVATE KEY)' -- .; then
+            echo "::error::a tracked file looks like it carries a secret"
+            exit 1
+          fi
+
+      - name: dependencies
+        run: npm audit --omit=dev

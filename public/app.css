@@ -1,0 +1,1936 @@
+/* ============ DeskWork — a desk you think on ============ */
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font: 14px/1.45 var(--sans);
+  color: var(--ink);
+  background: #241a12;
+  overflow: hidden;
+}
+:root {
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --hand: "Bradley Hand", "Marker Felt", "Segoe Print", "Comic Sans MS", cursive;
+  --ink: #2a251d;
+  --ink-soft: #6b5f4d;
+  --paper: #fbf5e2;
+  --paper-2: #f3ead0;
+  --paper-edge: #d9cba4;
+  --accent: #1d6a5f;
+  --accent-ink: #14453e;
+  --brass: #9a7b2d;
+  /* the same brass, dark enough to set type in: --brass is 3.67:1 on paper, which is a hairline's
+     contrast and not a 13px glyph's. Use this one whenever brass is something you read. */
+  --brass-deep: #7f6423;
+  /* --ink-soft is 4.74:1 on the light paper and 4.28:1 on the dark theme's, and less still on a tinted
+     row behind it. That is fine for the large serif it was chosen for and not fine for 11–12px mono,
+     so the diff's quiet lines — context text, line numbers, counts — are set in this instead. */
+  --ink-faint: #6f5d43;
+  /* #pad is cream paper in BOTH themes — its gradient is hardcoded and body.dark never overrides it — so
+     type set on it needs an ink measured on that paper, not the theme's ink, which is tuned for a sheet
+     that isn't there. Measured against the pad's own two stops (#f6efe2 → #e9dfc8):
+     --pad-ink-soft 6.73:1 / 5.81:1, --pad-ink 11.03:1 / 9.52:1 — and the same figures in either theme.
+     For contrast: --ink-soft is 5.45/4.71 in the light theme and 4.49/3.88 in the dark one. */
+  --pad-ink: #3a3227;
+  --pad-ink-soft: #5e5140;
+  --red: #a33d2e;
+  --desk-1: #b1804a;
+  --desk-2: #8f6234;
+  --desk-hi: rgba(255, 226, 168, 0.35);
+  --wood-a: rgba(84, 52, 20, 0.16);
+  --wood-b: rgba(255, 220, 160, 0.10);
+  --card-shadow: 0 10px 18px -8px rgba(40, 22, 4, 0.55), 0 2px 5px rgba(40, 22, 4, 0.28);
+}
+body.dark {
+  --ink: #33291c;
+  --ink-soft: #7d6b50;
+  --paper: #f1e7cd;
+  --paper-2: #e6d8b4;
+  --paper-edge: #c0ad82;
+  --desk-1: #5d4128;
+  --desk-2: #402b18;
+  --desk-hi: rgba(255, 200, 120, 0.14);
+  --wood-a: rgba(20, 10, 2, 0.30);
+  --wood-b: rgba(255, 200, 130, 0.05);
+  --card-shadow: 0 12px 22px -8px rgba(0, 0, 0, 0.75), 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+#app { display: flex; flex-direction: column; height: 100dvh; }
+.spacer { flex: 1; }
+.hidden { display: none !important; }
+
+/* ---------- top bar ---------- */
+#topbar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 12px; height: 46px; flex: 0 0 auto;
+  background: linear-gradient(#3d2b1a, #2c1e10);
+  color: #e9dcc0; border-bottom: 3px solid #1d130a;
+  box-shadow: 0 3px 10px rgba(0,0,0,.35);
+  /* A flex item with a z-index is its own stacking context, so #wsMenu's z-index: 60 only ever
+     counted inside this bar — the whole header band painted at 30 and the activity trace (#drawer,
+     45) and the side chat (#chatpanel, 46) both swung over the top of an open desk list, swallowing
+     the desks underneath. The header band owns the top 46px (everything below it starts at 46px or
+     49px), so it has to paint above those panels; 48 stays under the drop overlay (50), the modal
+     scrim (70) and the toaster (90), which must still cover it. */
+  z-index: 48;
+}
+#brand { font: 700 16px var(--serif); letter-spacing: .5px; }
+#brand .mark { color: #d9b25f; }
+#wsWrap { position: relative; }
+#wsChip {
+  font: 600 13px var(--serif); color: #f2e6c8; cursor: pointer;
+  background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.18);
+  border-radius: 999px; padding: 4px 12px; display: flex; gap: 8px; align-items: center;
+}
+#wsChip:hover { background: rgba(255,255,255,.14); }
+#wsChip i { font-style: normal; opacity: .6; font-size: 10px; }
+#wsMenu {
+  /* Fixed, not absolute — and read that together with #topbar's z-index above.
+     The activity trace (#drawer, 45) and the side chat (#chatpanel, 46) are `position: fixed`
+     panels. An absolutely-positioned dropdown hanging out of the header band *painted* over them
+     once the band was raised, but still lost their hit tests: every desk row you could see over the
+     trace panel was a row that did nothing when you clicked it. A fixed dropdown standing on the
+     same footing as those panels wins both. Fixed coordinates are the viewport's, so app.js anchors
+     this to the chip's own box each time it opens. */
+  position: fixed; top: 49px; left: 0; min-width: 240px; z-index: 60;
+  /* with a dozen desks the list ran off the bottom of the window, so the desks at the end of it were
+     unreachable however the stacking turned out */
+  max-height: calc(100dvh - 60px); overflow: auto;
+  background: var(--paper); color: var(--ink); border-radius: 10px;
+  border: 1px solid var(--paper-edge); box-shadow: var(--card-shadow); padding: 6px;
+}
+#wsMenu .witem { padding: 8px 10px; border-radius: 8px; cursor: pointer; display: flex; gap: 8px; align-items: center; }
+#wsMenu .witem:hover { background: var(--paper-2); }
+#wsMenu .witem.on { font-weight: 700; }
+#wsMenu .witem .ck { width: 14px; color: var(--accent); }
+#wsMenu hr { border: 0; border-top: 1px dashed var(--paper-edge); margin: 6px 4px; }
+#wsMenu .act { color: var(--accent-ink); }
+#wsMenu .hintline {
+  padding: 6px 10px 4px; font: italic 11.5px var(--serif); color: var(--ink-soft); opacity: .8;
+}
+
+.pill {
+  display: flex; align-items: center; gap: 8px; font: 600 12px var(--sans);
+  border-radius: 999px; padding: 4px 12px; border: 1px solid rgba(255,255,255,.16);
+  background: rgba(0,0,0,.25); color: #cbbfa4;
+}
+.pill .dot { width: 8px; height: 8px; border-radius: 50%; background: #7a6f5c; display: inline-block; }
+.pill.working { color: #ffd98a; border-color: rgba(255,210,120,.4); }
+.pill.working .dot { background: #ffb347; animation: pulse 1s infinite; }
+.pill.idle { color: #a9e0c8; }
+.pill.idle .dot { background: #4cbf8a; }
+@keyframes pulse { 50% { opacity: .35; transform: scale(.8);} }
+
+button { font: inherit; color: inherit; cursor: pointer; }
+#topbar .ghost {
+  background: transparent; border: 1px solid rgba(255,255,255,.22); color: #e6d9bb;
+  border-radius: 8px; padding: 4px 12px;
+}
+#topbar .ghost:hover { background: rgba(255,255,255,.1); }
+#topbar .ghost.on { background: rgba(217,178,95,.26); border-color: #d9b25f; color: #ffe9b8; }
+
+/* ---------- the one sentence that asks ----------
+   A note left on the desk, not a banner over it: paper ink between two dark bars, so it reads as
+   something to answer rather than something to dismiss. Its buttons are the modal's own shape. */
+#notifyPrimer {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 10px;
+  padding: 8px 14px; background: linear-gradient(178deg, #fffdf4, var(--paper) 70%);
+  border-bottom: 1px solid var(--paper-edge); box-shadow: 0 4px 10px -6px rgba(0,0,0,.5);
+  font: italic 400 13px/1.35 var(--serif); color: var(--ink);
+}
+#notifyPrimer button {
+  font: 600 12.5px var(--sans); border-radius: 8px; padding: 6px 13px;
+  background: linear-gradient(var(--paper), var(--paper-2)); color: #4c3f2c;
+  border: 1px solid var(--paper-edge); box-shadow: 0 2px 0 rgba(80,55,20,.25);
+}
+#notifyPrimer #primerYes {
+  background: linear-gradient(#2a7a6c, #1d6a5f); color: #f6fff9; border-color: #14453e;
+}
+#notifyPrimer #primerNo { background: transparent; box-shadow: none; color: var(--ink-soft); }
+
+/* ---------- rail (punch-card tabs) ---------- */
+#rail {
+  flex: 0 0 auto; padding: 8px 12px 0; display: flex; align-items: flex-end; gap: 14px;
+  background: linear-gradient(#2c1e10, #241809); border-bottom: 1px solid rgba(0,0,0,.4);
+  z-index: 20;
+}
+#railBtns { display: flex; gap: 6px; }
+/* the '+' add-menu: File/Folder/Image folded under one tab-shaped button, the menu
+   hanging down over the desk the way a dropdown from a tab must */
+#addWrap { position: relative; display: flex; }
+#btnAdd b { letter-spacing: -1px; }
+#addMenu {
+  position: absolute; top: calc(100% - 2px); left: 0; min-width: 150px; z-index: 60;
+  display: flex; flex-direction: column; gap: 2px;
+  background: var(--paper, #fdf8ea); color: var(--ink, #4c3f2c);
+  border: 1px solid var(--paper-edge, #e4d5b2); border-radius: 10px;
+  box-shadow: 0 8px 22px rgba(40, 25, 5, .25); padding: 6px;
+}
+#addMenu .additem {
+  display: flex; align-items: center; gap: 8px; white-space: nowrap;
+  font: 600 12.5px var(--sans, sans-serif); color: inherit; text-align: left;
+  background: transparent; border: 0; border-radius: 8px;
+  padding: 8px 10px; cursor: pointer;
+}
+#addMenu .additem:hover { background: var(--paper-2, #f6ecd8); }
+#addMenu .additem b { font-weight: 400; }
+.tabbtn {
+  display: flex; align-items: center; gap: 7px;
+  font: 600 12.5px var(--sans); color: #4c3f2c;
+  background: linear-gradient(var(--paper), var(--paper-2));
+  border: 1px solid var(--paper-edge); border-bottom: none;
+  border-radius: 10px 10px 0 0; padding: 7px 14px 8px;
+  transform: translateY(1px); box-shadow: inset 0 1px 0 rgba(255,255,255,.6);
+}
+.tabbtn b { font-weight: 400; }
+.tabbtn:hover { background: #fffbe9; transform: translateY(-2px); }
+.tabbtn.voice { background: linear-gradient(#fbe9d8, #f3d9bd); }
+.railhint { font: italic 12px var(--serif); color: #9b8a6b; padding-bottom: 9px; margin-left: auto; }
+
+/* ---------- the desk ---------- */
+#desk {
+  position: relative; flex: 1 1 auto; overflow: auto;
+  background:
+    radial-gradient(ellipse 90% 60% at 50% -8%, var(--desk-hi), transparent 60%),
+    repeating-linear-gradient(2deg, var(--wood-a) 0 2px, transparent 2px 26px),
+    repeating-linear-gradient(-1deg, var(--wood-b) 0 1px, transparent 1px 17px),
+    linear-gradient(160deg, var(--desk-1), var(--desk-2));
+}
+#desk::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* The desk is two columns and not a wrapping field: YOUR PAPERS on the left, WAKA'S PAPERS on the
+   right, each column a stack of dossiers. The right column is the wider one — a cover prints an index of
+   enclosures and needs the room — and the left keeps the width a sheet of paper has always had. Under
+   820px there is no honest two columns left to give, so the desk becomes one column and the papers follow
+   the sheets, exactly the way it always did on a narrow screen. The welcome note spans both lanes. */
+#stacks { display: grid; grid-template-columns: minmax(250px, 1fr) minmax(300px, 1.15fr); gap: 26px 30px; align-items: start; padding: 22px 26px 230px; min-height: 100%; position: relative; z-index: 1; max-width: calc(100% - 340px); }
+#stacks > .ghost-desk { grid-column: 1 / -1; }
+@media (max-width: 820px) { #stacks { grid-template-columns: minmax(0, 1fr); } }
+
+.stack { min-width: 250px; max-width: 100%; }
+.stack > h2 {
+  font: 700 12px var(--sans); letter-spacing: 1.6px; text-transform: uppercase;
+  color: rgba(43, 27, 8, .78); margin: 0 0 10px; display: flex; align-items: center; gap: 8px;
+}
+body.dark .stack > h2 { color: rgba(255, 235, 200, .62); }
+.stack > h2::before { content: ""; width: 26px; height: 4px; border-radius: 2px; background: rgba(43,27,8,.35); }
+body.dark .stack > h2::before { background: rgba(255,235,200,.3); }
+.stack > h2 .n { font-weight: 400; opacity: .65; }
+/* Sheets of a kind pile on top of each other instead of lying side by side, and the sheet
+   lying ON TOP is the newest one — the last sheet in the DOM. So the pile runs bottom-up:
+   `column-reverse` puts that top sheet highest on the viewport, which is where work being
+   done is legible — you watch papers arrive at one place at the top of the stack instead of
+   chasing them down the page, and the paper you want to read first is never the one you have
+   to scroll to. Each older sheet slides down out from under it, cascading right.
+   The consequence: what stays visible of a buried sheet is its BOTTOM edge, not its top, so
+   the sheet wears its name there — see .sheet .edge below. Hover/focus lifts a sheet above
+   the pile either way (z-index on :hover/:focus-visible beats the auto-z later siblings). */
+.pile { display: flex; flex-direction: column-reverse; align-items: flex-start; }
+.pile .sheet { margin-left: calc(9px * min(var(--i, 0), 13)); }
+.pile .sheet + .sheet { margin-bottom: -44px; } /* the newer sheet above overlaps this one's top */
+
+/* paper sheets */
+.sheet {
+  position: relative; width: 210px; min-height: 84px; cursor: pointer;
+  background: linear-gradient(175deg, #fffdf4 0%, var(--paper) 55%, var(--paper-2) 100%);
+  border: 1px solid var(--paper-edge); border-radius: 3px;
+  box-shadow: var(--card-shadow); padding: 12px 12px 26px;
+  transform: rotate(var(--r, 0deg)); transition: transform .16s ease, box-shadow .16s ease;
+}
+.sheet::after { /* folded corner */
+  content: ""; position: absolute; top: -1px; right: -1px; width: 18px; height: 18px;
+  background: linear-gradient(225deg, var(--desk-1) 0 49%, var(--paper-edge) 50%, #fff8e2 56%);
+  border-bottom-left-radius: 6px;
+}
+body.dark .sheet::after { background: linear-gradient(225deg, var(--desk-2) 0 49%, var(--paper-edge) 50%, #fff3d2 56%); }
+.sheet:hover { transform: rotate(0) translateY(-4px) scale(1.02); box-shadow: 0 18px 30px -10px rgba(30,16,2,.6), 0 3px 8px rgba(30,16,2,.35); z-index: 5; }
+.sheet .glyph { font-size: 18px; line-height: 1; }
+.sheet .title {
+  margin-top: 6px; font: 600 13px/1.3 var(--serif); color: var(--ink);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word;
+}
+.sheet .meta { margin-top: 5px; font: 11px var(--mono); color: var(--ink-soft); opacity: .85;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* the ✕ is always on the sheet: hover-only deletion is undiscoverable, dead on
+   touch, and unreachable by keyboard */
+.sheet .rm,
+.sheet .op,
+.sheet .term,
+.sheet .diff {
+  position: absolute; bottom: 4px; width: 24px; height: 24px; line-height: 22px; text-align: center;
+  border: 1px solid transparent; border-radius: 50%; background: transparent; color: var(--ink-soft);
+  font-size: 14px; opacity: .42; transition: .12s;
+}
+.sheet .rm { left: 5px; }
+.sheet .op { left: 33px; }
+.sheet .term { left: 61px; font-size: 11px; font-weight: 700; }
+/* the fourth door: a repo's changes. Δ is the only text glyph among the emoji on this sheet, so it
+   is set in brass rather than the desk's green — a look affordance, not an action one */
+.sheet .diff { left: 89px; font-size: 13px; font-weight: 700; }
+.sheet:hover .rm, .sheet:hover .op, .sheet:hover .term, .sheet:hover .diff, .sheet .rm:focus-visible, .sheet .op:focus-visible, .sheet .term:focus-visible, .sheet .diff:focus-visible { opacity: 1; }
+.sheet .rm:hover { color: var(--red); border-color: var(--red); background: #fff; opacity: 1; }
+.sheet .op:hover { color: var(--accent); border-color: var(--accent); background: #fff; opacity: 1; }
+.sheet .diff:hover { color: var(--brass-deep); border-color: var(--brass-deep); background: #fff; opacity: 1; }
+/* the count moved since this sheet last knew: one ring, once, then quiet. The papers announce
+   themselves; they do not shout. */
+.sheet .diff.pulse { animation: delta-ring .7s ease-out 1; }
+@keyframes delta-ring {
+  0% { box-shadow: 0 0 0 0 rgba(127,100,35,.75); color: var(--brass-deep); opacity: 1; }
+  100% { box-shadow: 0 0 0 9px rgba(127,100,35,0); }
+}
+.sheet .term:hover { color: var(--accent); border-color: var(--accent); background: #fff; opacity: 1; }
+@media (hover: none) {
+  .sheet .rm, .sheet .op, .sheet .term, .sheet .diff { opacity: .9; width: 32px; height: 32px; line-height: 30px; bottom: 2px; }
+  .sheet .rm { left: 3px; }
+  .sheet .op { left: 37px; }
+  .sheet .term { left: 71px; line-height: 30px; }
+  .sheet .diff { left: 105px; } /* the row ends at 137px of a 210px sheet: full, not crowded */
+}
+.sheet.dragging { opacity: .45; }
+/* in a bottom-up pile "drop before this one" means *below* it, so the seam is the lower edge */
+.sheet.dropbefore { box-shadow: 0 6px 0 var(--accent), var(--card-shadow); }
+.sheet.agent { background: linear-gradient(175deg, #fdf9ea 0%, #f6edd2 60%, #ecdfba 100%); }
+/* stamp geometry lives here; only the memo still wears a stamp (● unread) —
+   .sheet.memo .stamp below overrides colours, nothing else */
+.sheet .stamp {
+  position: absolute; right: 8px; bottom: 8px; transform: rotate(-14deg);
+  border: 2px solid rgba(163,61,46,.75); color: rgba(163,61,46,.85); border-radius: 4px;
+  font: 700 8px var(--sans); letter-spacing: 1px; padding: 1px 5px;
+}
+/* A paper the assistant just left is announced for five whole seconds: it lands on the pile
+   and shakes, loudly at first, then only trembles. app.js keeps the mark alive across the
+   re-renders that a busy turn fires every few events, so the shake lasts its 5s and stops. */
+.sheet.fresh { animation: paper-shake 5s linear both; }
+@keyframes paper-shake {
+  0%   { transform: translateY(-24px) rotate(var(--r, 0deg)) scale(1.05); opacity: 0; }
+  3%   { transform: translateY(0) rotate(calc(var(--r, 0deg) + 1.6deg)) scale(1); opacity: 1; }
+  6%   { transform: translateY(1px) rotate(calc(var(--r, 0deg) - 1.5deg)); }
+  9%   { transform: translateY(0) rotate(calc(var(--r, 0deg) + 1.2deg)); }
+  12%  { transform: translateY(1px) rotate(calc(var(--r, 0deg) - .9deg)); }
+  15%  { transform: translateY(0) rotate(calc(var(--r, 0deg) + .6deg)); }
+  18%  { transform: translateY(0) rotate(var(--r, 0deg)); }
+  26%  { transform: translateY(-1px) rotate(calc(var(--r, 0deg) + .5deg)); }
+  30%  { transform: translateY(0) rotate(var(--r, 0deg)); }
+  44%  { transform: translateY(-1px) rotate(calc(var(--r, 0deg) + .4deg)); }
+  48%  { transform: translateY(0) rotate(var(--r, 0deg)); }
+  62%  { transform: translateY(0) rotate(calc(var(--r, 0deg) + .3deg)); }
+  66%  { transform: translateY(0) rotate(var(--r, 0deg)); }
+  80%  { transform: translateY(0) rotate(calc(var(--r, 0deg) + .22deg)); }
+  84%  { transform: translateY(0) rotate(var(--r, 0deg)); }
+  95%  { transform: translateY(0) rotate(calc(var(--r, 0deg) + .15deg)); }
+  100% { transform: translateY(0) rotate(var(--r, 0deg)); }
+}
+/* the sheet is buried the moment a newer one lands on it, so its name has to live on the
+   edge that stays out of the pile: glyph + title + the meta line, ellipsised into one line,
+   like the label on a folder spine. The meta line it covers keeps its box (visibility, not
+   display) so no geometry moves, and the label gets out of the way while the sheet is held up */
+.sheet .edge {
+  display: none; position: absolute; left: 11px; right: 11px; bottom: 29px;
+  font: 600 12px/1.35 var(--serif); color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+}
+.pile .sheet:not(:last-child) .edge { display: block; }
+.pile .sheet:not(:last-child) .meta { visibility: hidden; }
+.pile .sheet:not(:last-child) .title { visibility: hidden; }
+/* The two parts of the spine label are deliberately NOT pile-scoped. The label is only ever painted by
+   whichever rule decides a sheet is buried — `.pile … :not(:last-child)` for a sheet, `.pgroup.tuck` for a
+   group cover — and a cover stands outside any pile. Scoped to `.pile`, the label's spacing rules never
+   reached a cover, so a tucked cover read "🖼Images6 papers · 1.6 MB": glyph welded to title, title welded
+   to the count (the human circled exactly this). The label now carries its own spacing wherever it shows. */
+.sheet .edge .e-kind { margin-right: 5px; }
+.sheet .edge .e-meta { font: 400 10.5px var(--mono); color: var(--ink-soft); opacity: .9; margin-left: 6px; }
+.sheet.memo .edge { right: 62px; } /* clear of the ● unread stamp, which sits on this edge now */
+.pile .sheet:hover .edge, .pile .sheet:focus-visible .edge { display: none; }
+.pile .sheet:hover .meta, .pile .sheet:hover .title,
+.pile .sheet:focus-visible .meta, .pile .sheet:focus-visible .title { visibility: visible; }
+
+/* ---------- Waka's papers: groups you can fold ----------
+   A group is one paper standing for a pile. The groups themselves lie the way every pile does:
+   `column-reverse`, so the group lying highest on the desk is the last one in the DOM, and age trails
+   off to the right. Two FOLDED groups overlap by the same 44px two sheets do — which buries the older
+   one's top, so a tucked cover wears its name on its bottom edge exactly as a buried sheet does. An
+   OPEN group stands on its own: nothing lies across a page of papers you are reading. */
+/* Both columns are dossier columns: the human's on the left (.dgroups/.dgroup) and Waka's on the
+   right (.pgroups/.pgroup). Different paper, one set of furniture — so one set of rules. */
+.pgroups, .dgroups { display: flex; flex-direction: column-reverse; align-items: flex-start; }
+/* 10px was the gap between folded papers; 16px is that plus the room a folder's tab needs to stand up
+   in — the tab stands 9px proud of the folder's top edge, and a tab crushed under the folder above it is
+   a label nobody reads. (.tuck overrides this with the pile's own -44px overlap.) */
+.pgroups > .pgroup, .dgroups > .dgroup { margin-top: 16px; margin-left: calc(9px * min(var(--i, 0), 13)); }
+.pgroups > .pgroup.tuck, .dgroups > .dgroup.tuck { margin-top: -44px; }
+.pgroups > .pgroup.tuck .title, .pgroups > .pgroup.tuck .meta,
+.dgroups > .dgroup.tuck .title, .dgroups > .dgroup.tuck .meta { visibility: hidden; }
+.pgroups > .pgroup.tuck .edge, .dgroups > .dgroup.tuck .edge { display: block; }
+/* a tucked folder shows one strip of itself and the strip is taken: the spine label is its name, and an
+   index printed under a spine label is two lists of the same file, one of them lying about the other */
+.pgroups > .pgroup.tuck .ds-index, .dgroups > .dgroup.tuck .ds-index { display: none; }
+/* and no dangling string either: the top of a tucked folder — where the washers live — is the part
+   lying under the folder above, and a string with nothing to tie to reads as a stray red hair */
+.pgroups > .pgroup.tuck .ds-tie, .dgroups > .dgroup.tuck .ds-tie { display: none; }
+
+/* the cover: a DOSSIER, not a placeholder sheet. The same paper stock the desk is cut from, pushed
+   one degree stiffer — and it earns the difference by doing the one thing a case file is for: telling
+   you what is inside before anyone lifts the cover. So a shut group wears
+     · a tab, printed with the group's name, standing 9px above the folder's top edge
+     · a case reference in mono above the title — "DOSSIER · № 03 · 14:22", which turn or which kind
+     · two punched holes through a reinforced left strip (painted, in the card's own background)
+     · a string tie on the right: taut between two brass washers when the file is shut, swung aside
+       once it is open, which is the desk's own word for "the papers are out"
+     · an INDEX of enclosures — up to three of the papers filed inside, newest first, then "+n more"
+   The 96px floor is not vanity and it is now a 104px one: two folded groups overlap by the pile's own
+   44px, and a cover shorter than ~90px would have its bottom edge — the strip that carries its name —
+   lying under the neighbour above, exactly the failure .edge exists to prevent. */
+.sheet.group {
+  width: auto; min-width: 214px; max-width: 360px; min-height: 104px;
+  padding: 10px 44px 32px 30px;
+  background:
+    /* punched holes: the desk showing through the paper, with a rim to give them depth */
+    radial-gradient(circle at 14px 36%, var(--desk-2) 0 4.4px, rgba(90,60,25,.55) 4.4px 5.4px, transparent 5.6px),
+    radial-gradient(circle at 14px 66%, var(--desk-2) 0 4.4px, rgba(90,60,25,.55) 4.4px 5.4px, transparent 5.6px),
+    linear-gradient(175deg, var(--paper-2) 0%, #e9dab6 60%, #dcc99f 100%);
+  border-style: dashed;
+}
+/* the reinforced strip the holes are punched through */
+.sheet.group::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 26px; pointer-events: none;
+  border-right: 1px dashed rgba(127,100,35,.3);
+  background: linear-gradient(90deg, rgba(255,255,255,.4), rgba(255,255,255,0));
+}
+/* the case line: reference, kind or turn, and when it closed — printed, so it is mono and letterspaced */
+.sheet.group .ds-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.sheet.group .ds-ref {
+  min-width: 0; font: 700 9px/1.35 var(--mono); letter-spacing: 1.1px; text-transform: uppercase;
+  color: var(--brass-deep); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* the tab: it stands above the folder's edge, so the pile gives it 14px of margin to stand in */
+.sheet.group .ds-tab {
+  position: absolute; right: 58px; top: -9px; z-index: 2; max-width: 52%;
+  display: flex; align-items: center; gap: 5px; padding: 3px 9px 2px 8px;
+  background: linear-gradient(180deg, #f2e5c1, #e2cf9f); border: 1px solid var(--paper-edge); border-bottom: 0;
+  border-radius: 8px 8px 0 0; box-shadow: 0 -2px 4px rgba(40,22,4,.14);
+  font: 700 9.5px var(--sans); letter-spacing: .6px; text-transform: uppercase; color: var(--brass-deep);
+}
+.sheet.group .ds-tab .ds-ic { font-size: 11px; line-height: 1; }
+/* a cover that owes a mark wears the 🖊 in the top-right corner, so the tab steps aside rather than
+   running out from under the badge — the sheet is rotated a degree or two, and the corner it rotates
+   into is exactly this one */
+.sheet.group.marked .ds-tab { right: 68px; }
+.sheet.group .ds-tab-tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the string tie, drawn rather than photographed: two washers and the string between them */
+.sheet.group .ds-tie { position: absolute; right: 12px; top: 32px; width: 26px; height: 44px; pointer-events: none; }
+.sheet.group .ds-washer {
+  position: absolute; left: 50%; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #f7e8c0, #b9903f 62%, #7f6423);
+  box-shadow: 0 0 0 1px rgba(127,100,35,.6);
+}
+.sheet.group .ds-washer:first-child { top: 0; }
+.sheet.group .ds-washer:nth-of-type(2) { bottom: 0; }
+.sheet.group .ds-str {
+  position: absolute; left: 50%; bottom: 4px; width: 3px; height: 44px; margin-left: -1.5px; border-radius: 2px;
+  background: linear-gradient(180deg, #c8402f, #8f2f24); transform-origin: bottom center;
+  transition: transform .18s ease;
+}
+/* opened: the string is swung off the top washer — the file is open, and the index below has nothing
+   left to promise, because the papers themselves are lying under this cover now */
+.sheet.group.open .ds-str { transform: rotate(58deg); }
+.sheet.group.open .ds-index { display: none; }
+/* a cover that owes a mark wears the 🖊 top-right, and the case line has to stop short of it rather than
+   run out from under the badge — the reference is the half you can live without, the count is not */
+.sheet.group.marked .ds-head { padding-right: 22px; }
+/* the index of enclosures — the reason the card is a dossier and not a button. It keeps clear of both
+   neighbours it can collide with: 30px of right-hand room for the ▸ OPEN pill that owns the bottom
+   corner, and no room at all when the folder is tucked under another one (see below) */
+.sheet.group .ds-index {
+  min-width: 0; margin: 8px 30px 0 0; padding: 5px 7px 5px;
+  background: rgba(255,255,255,.38); border-top: 1px solid rgba(127,100,35,.32); border-bottom: 1px dotted rgba(127,100,35,.3);
+}
+.sheet.group .ds-index-h {
+  font: 700 8px var(--sans); letter-spacing: 1.3px; text-transform: uppercase; color: var(--ink-faint);
+}
+.sheet.group .ds-row { display: flex; align-items: baseline; gap: 6px; min-width: 0; font: 11px/1.4 var(--mono); color: var(--ink); }
+.sheet.group .ds-no { flex: 0 0 auto; font-weight: 700; color: var(--brass-deep); opacity: .85; }
+.sheet.group .ds-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet.group .ds-more { margin-top: 2px; font: italic 10.5px/1.3 var(--mono); color: var(--ink-faint); }
+/* in the dark theme the folder is still paper, so only the printed brass changes weight, never the stock */
+body.dark .sheet.group .ds-tab { background: linear-gradient(180deg, #ecdcb4, #d9c290); color: #6a4f18; }
+body.dark .sheet.group .ds-index { background: rgba(255,255,255,.3); }
+/* the fold door and the clear door. The cover hardcodes its OWN paper gradient (#e9dab6 → #dcc99f), so
+   the folder stays paper when the desk goes dark — the same case --pad-ink exists for, and the same answer:
+   ink measured against the paper that is actually there, in both themes. The theme's ink is tuned for a dark
+   sheet that does not exist under these pills; the numbers say it plainly — #f0d49a on the cover's own wash
+   is 1.08:1 and rgba(255,235,200,.6) is 1.20:1, which is not type, it is a smudge. Both doors therefore
+   print --brass-deep (4.93:1) and --pad-ink-soft (6.77:1) on a whiter wash, in either theme, and the hover
+   red is measured there too (5.66:1). */
+.sheet.group .chev {
+  position: absolute; right: 10px; bottom: 6px; z-index: 3;
+  font: 700 9.5px var(--sans); letter-spacing: .8px; text-transform: uppercase; color: var(--brass-deep);
+  background: rgba(255,255,255,.72); border: 1px solid rgba(127,100,35,.5); border-radius: 999px; padding: 2px 8px 1px;
+}
+/* the clear door, and it exists only on a dossier of the human's own sheets: the per-stack CLEAR the old
+   stack headers carried, moved onto the file it clears. It takes the bottom-left corner — the fold owns the
+   bottom right, the string tie owns the right edge, the punched strip owns the left — and it is a door, not
+   part of the cover: a click on it shelves papers, it does not lift the file. */
+.sheet.group .ds-clear {
+  position: absolute; left: 30px; bottom: 6px; z-index: 3;
+  font: 700 9.5px var(--sans); letter-spacing: .8px; text-transform: uppercase; color: var(--pad-ink-soft);
+  background: rgba(255,255,255,.72); border: 1px solid rgba(94,81,64,.32); border-radius: 999px; padding: 2px 8px 1px;
+}
+.sheet.group .ds-clear:hover { color: var(--red); border-color: var(--red); background: #fff; }
+@media (hover: none) { .sheet.group .ds-clear, .sheet.group .chev { font-size: 10.5px; padding: 6px 11px 5px; } }
+/* the ● unread stamp already owns that corner (and it is rotated, so it reaches further than it
+   looks) — the fold steps well clear of it, the way .edge does */
+.sheet.group.unread .chev { right: 84px; }
+/* the badge on a cover sits top-right, so it does not own the ✕'s corner the way it does on a memo
+   body — the ✕ and the ☰ stay on the bottom row like every other sheet's doors */
+.sheet.group .pens + .rm { bottom: 4px; top: auto; }
+/* an open group is a page of papers, not a sheet to lift: hovering it must not jump the whole pile,
+   while the sheets lying inside it keep their own hover (they are .sheet too) */
+.sheet.group.open:hover { transform: rotate(var(--r, 0deg)); box-shadow: var(--card-shadow); }
+.sheet.group > .pile { margin-top: 10px; }
+.sheet.group.open { padding-bottom: 30px; }
+
+/* the two-door switch in the stack's name-line: which way the papers are filed */
+.stack > h2 .seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid rgba(43,27,8,.22); border-radius: 999px; background: rgba(255,255,255,.42); }
+.stack > h2 .seg .segb {
+  font: 700 9.5px var(--sans); letter-spacing: 1px; text-transform: uppercase;
+  color: rgba(43,27,8,.6); background: transparent; border: 0; border-radius: 999px; padding: 2px 9px; cursor: pointer;
+}
+.stack > h2 .seg .segb:hover { color: var(--ink); background: rgba(255,255,255,.7); }
+.stack > h2 .seg .segb.on { background: var(--brass-deep); color: #fff8e6; }
+body.dark .stack > h2 .seg { background: rgba(255,255,255,.07); border-color: rgba(255,235,200,.22); }
+body.dark .stack > h2 .seg .segb { color: rgba(255,235,200,.6); }
+body.dark .stack > h2 .seg .segb:hover { color: #fff3d2; background: rgba(255,255,255,.12); }
+body.dark .stack > h2 .seg .segb.on { background: #d9b25f; color: #2c1c08; }
+
+.stack.empty-hint .pile { min-height: 92px; min-width: 230px; border: 2px dashed rgba(43,27,8,.28); border-radius: 8px; }
+body.dark .stack.empty-hint .pile { border-color: rgba(255,236,200,.18); }
+
+/* ---------- the hand-over: the assistant's memo, as one more paper ----------
+   The memo is a sheet — same stock, same size, same pile, same folded corner as every other
+   paper — and it is not a poster. The detail it carries stays inside and shows up when the
+   memo is opened, in the same viewer every other sheet opens in. */
+.sheet.memo.unread { border-color: #b9903f; box-shadow: var(--card-shadow), 0 0 0 1px rgba(185,144,63,.4); }
+.sheet.memo.flash { animation: memo-flash 2.6s ease-out 1; }
+@keyframes memo-flash {
+  0% { box-shadow: var(--card-shadow), 0 0 0 5px rgba(217,178,95,.85); }
+  100% { box-shadow: var(--card-shadow), 0 0 0 1px rgba(185,144,63,.4); }
+}
+/* the unread stamp rides the edge that stays out of the pile — the base .stamp already sits
+   bottom-right, which is what a bottom-up pile leaves uncovered, and an unread mark nobody can
+   see is not a mark. Only its colours are the memo's own. */
+.sheet.memo .stamp { border-color: rgba(185,144,63,.9); color: rgba(151,105,26,.95); }
+body.dark .sheet.memo .stamp { color: #f0d49a; }
+
+/* the memo opened — all the detail that used to lie on the desk lives in here */
+.memo-view { max-width: 660px; }
+.memo-view .memo-stamp { text-transform: uppercase; letter-spacing: 1.2px; font-weight: 700; }
+.memo-view .mhead { font: 600 20px/1.3 var(--serif); color: var(--ink); margin: 0 0 4px; }
+
+.msec { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.msec > b { flex: 0 0 112px; font: 700 9.5px var(--sans); letter-spacing: 1.2px; text-transform: uppercase; color: var(--ink-soft); }
+.msec .mtext { flex: 1 1 240px; font: 13.5px/1.5 var(--serif); color: var(--ink); }
+.mlist { flex: 1 1 240px; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.mlist .mtext { flex: 0 auto; }
+.mrow {
+  display: flex; flex: 1 1 300px; gap: 10px; align-items: baseline; justify-content: space-between;
+  text-align: left; background: transparent; border: 0; border-bottom: 1px solid rgba(120,90,40,.18);
+  padding: 4px 3px; border-radius: 0; min-width: 0; cursor: pointer;
+}
+.mrow:hover { background: rgba(255,255,255,.55); }
+.mrow .mr-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 13.5px var(--serif); color: var(--accent-ink); }
+.mrow .mr-m { flex: 0 0 auto; font: 11px var(--mono); color: var(--ink-soft); }
+
+.mfoot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--paper-edge); }
+.mfoot button { font: 600 12px var(--sans); border-radius: 8px; padding: 5px 11px; border: 1px solid transparent; }
+.mfoot .mgo { background: var(--accent); color: #fff8e8; }
+.mfoot .mgo:hover { background: var(--accent-ink); }
+.mfoot .ghost { background: transparent; border-color: var(--paper-edge); color: var(--ink-soft); }
+.mfoot .ghost:hover { background: rgba(255,255,255,.6); color: var(--ink); }
+.mfoot button:disabled { opacity: .4; cursor: default; }
+
+/* the desk is done and nobody has read it yet */
+.pill.done { color: #ffd98a; border-color: rgba(255,210,120,.45); }
+.pill.done .dot { background: #d9b25f; }
+#wsMenu .witem .ck.unread { color: var(--brass); }
+
+/* following a memo's "still open" line back to the clipboard */
+#planList li.hit { background: linear-gradient(90deg, rgba(255, 216, 120, .55), rgba(255, 216, 120, 0)); border-radius: 4px; }
+body.dark #planList li.hit { background: linear-gradient(90deg, rgba(217, 178, 95, .4), rgba(217, 178, 95, 0)); }
+#clipboard.miss { animation: nudge .45s ease 2; }
+
+@media (max-width: 900px) {
+  .msec > b { flex-basis: 100%; }
+  .mrow { flex-basis: 100%; }
+}
+
+/* welcome — a post-it left on the desk */
+.ghost-desk {
+  position: relative; width: 336px; min-height: 300px; max-width: 100%;
+  margin: 40px auto 0; padding: 26px 28px 20px; text-align: left;
+  color: #43330f; border-radius: 2px 3px 4px 2px;
+  --r: -2.2deg; transform: rotate(var(--r));
+  background:
+    linear-gradient(to bottom, rgba(146,101,5,.15), rgba(146,101,5,0)) top/100% 40px no-repeat,
+    radial-gradient(130% 95% at 16% 6%, rgba(255,255,255,.45), rgba(255,255,255,0) 45%),
+    linear-gradient(168deg, #ffea80 0%, #fcda57 55%, #f2ca41 100%);
+  box-shadow: 0 16px 24px -14px rgba(30,16,2,.6), 0 3px 7px rgba(30,16,2,.3);
+  transition: transform .16s ease, box-shadow .16s ease;
+  animation: drop-in .45s cubic-bezier(.2,.9,.3,1.4);
+}
+.ghost-desk::after { /* lifted corner, same trick as the sheet folds */
+  content: ""; position: absolute; right: -1px; bottom: -1px; width: 30px; height: 30px;
+  background: linear-gradient(315deg, var(--desk-1) 0 44%, rgba(40,22,4,.28) 45% 49%, #ffef9d 52%, #fff9d2 62%, rgba(255,249,210,0) 78%);
+  border-bottom-right-radius: 4px;
+}
+.ghost-desk:hover { transform: rotate(calc(var(--r) * .25)) translateY(-3px) scale(1.01); box-shadow: 0 24px 32px -14px rgba(30,16,2,.65), 0 4px 10px rgba(30,16,2,.35); z-index: 2; }
+.ghost-desk h1 { font: 700 22px/1.3 var(--hand); margin: 0 0 14px; transform: rotate(-.4deg); }
+.ghost-desk ul { list-style: none; margin: 0; padding: 0; }
+.ghost-desk li { position: relative; padding-left: 20px; margin: 11px 0; font: 15.5px/1.45 var(--hand); }
+.ghost-desk li::before { content: "✓"; position: absolute; left: 0; top: -1px; font-weight: 700; color: #2f6b4f; transform: rotate(-8deg); }
+.ghost-desk p { margin: 16px 0 0; padding: 13px 0 0; border-top: 2px solid rgba(90,60,20,.18); font: 15px/1.45 var(--hand); transform: rotate(-.3deg); }
+.ghost-desk p b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: rgba(163,61,46,.6); }
+.ghost-desk .down { display: inline-block; font-weight: 700; color: var(--red); animation: nudge 1.6s ease-in-out infinite; }
+@keyframes nudge { 50% { transform: translateY(5px); } }
+body.dark .ghost-desk {
+  color: #3b2b0c;
+  background:
+    linear-gradient(to bottom, rgba(120,80,4,.18), rgba(120,80,4,0)) top/100% 40px no-repeat,
+    radial-gradient(130% 95% at 16% 6%, rgba(255,255,255,.3), rgba(255,255,255,0) 45%),
+    linear-gradient(168deg, #f7dd75 0%, #e9c752 55%, #d9b53c 100%);
+  box-shadow: 0 18px 28px -14px rgba(0,0,0,.8), 0 3px 8px rgba(0,0,0,.5);
+}
+body.dark .ghost-desk::after { background: linear-gradient(315deg, var(--desk-2) 0 44%, rgba(0,0,0,.3) 45% 49%, #f4e59a 52%, #fbf2c4 62%, rgba(255,250,220,0) 78%); }
+
+/* ---------- clipboard ---------- */
+#clipboard {
+  /* right: constant — the banner's 26px plus the desk's scrollbar gutter, measured the same way
+     whether the banner is up or not; top: the papers' header row while the team is at work */
+  position: fixed; top: var(--clip-top, 118px); right: var(--clip-right, 22px); width: 300px; z-index: 6;
+  background: linear-gradient(178deg, #fffdf4, var(--paper) 60%, var(--paper-2));
+  border: 1px solid var(--paper-edge); border-radius: 4px;
+  box-shadow: var(--card-shadow); padding: 34px 18px 18px;
+  transform: rotate(.8deg); max-height: calc(100vh - 300px);
+  overflow: hidden auto; /* only ever a vertical scroll: a sideways one would slide the paper out from under the clip */
+}
+#clipboard .clipbar {
+  position: absolute; top: -10px; left: 50%; transform: translateX(-50%);
+  width: 110px; height: 26px; border-radius: 7px;
+  background: linear-gradient(#e8e8ee, #9da2ad 60%, #7d828e);
+  border: 1px solid #6a6f7a; box-shadow: 0 3px 5px rgba(0,0,0,.35);
+}
+#clipboard .clipbar::after { content: ""; position: absolute; left: 50%; top: 7px; transform: translateX(-50%); width: 30px; height: 8px; border-radius: 4px; background: #55595f; opacity: .35; }
+#clipboard h3 { margin: 0 0 8px; font: 700 11px var(--sans); letter-spacing: 1.6px; text-transform: uppercase; color: var(--ink-soft); }
+#planStatus { font: italic 600 14.5px/1.4 var(--serif); color: var(--accent-ink); min-height: 18px; margin-bottom: 8px; overflow-wrap: anywhere; }
+#planList { list-style: none; margin: 0; padding: 0; }
+#planList li { display: flex; gap: 9px; padding: 5px 0; font: 13.5px/1.4 var(--serif); border-top: 1px dashed rgba(120,95,55,.25); }
+#planList li .bx { flex: 0 0 16px; height: 16px; border: 1.6px solid var(--ink-soft); border-radius: 4px; margin-top: 2px; font-size: 12px; line-height: 14px; text-align: center; }
+/* A plan line is the assistant's own wording, so it can arrive as one long slug —
+   "economics/tokenomics/roadmaps/ask/annex" is a single unbreakable word: a browser never
+   breaks a line at a slash. min-width:0 lets the flex item shrink to the board instead of
+   pushing past it, overflow-wrap breaks the word inside the line. Without these the label
+   runs off the paper and the board grows a sideways scrollbar. */
+#planList li .tx { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+#planList li.done { opacity: .55; }
+#planList li.done .tx { text-decoration: line-through; }
+#planList li.done .bx { border-color: var(--accent); color: var(--accent); }
+#planList li.active .bx { border-color: var(--brass); color: var(--brass); animation: pulse 1.1s infinite; }
+#planList li.active { color: #6b4d12; font-weight: 600; }
+body.dark #planList li.active { color: #c9a13c; }
+
+/* ---------- a new turn: the clipboard comes clean ----------
+   The assistant starts a turn and the first thing it does is wipe last turn's plan off the
+   board (the server empties plan.json and says so; see AgentSession). The client's half is the
+   eraser: the old lines smudge out one after another under a band that crosses the board, and
+   the board itself takes the jolt of being wiped. app.js holds renderPlan() off until the
+   stroke is over, so the erase is actually seen. */
+#clipboard.wiping { animation: clip-jolt .52s ease-out 1; }
+@keyframes clip-jolt {
+  0% { transform: rotate(.8deg); }
+  20% { transform: rotate(.8deg) translate(-3px, -1px); }
+  42% { transform: rotate(.8deg) translate(3px, 1px); }
+  64% { transform: rotate(.8deg) translate(-2px, 0); }
+  82% { transform: rotate(.8deg) translate(1px, 0); }
+  100% { transform: rotate(.8deg); }
+}
+#planList { position: relative; }
+#clipboard.wiping #planList::after { /* the eraser itself — a band of clean paper, dragged across */
+  content: ""; position: absolute; inset: -3px -2px; pointer-events: none;
+  background: linear-gradient(100deg, rgba(255,252,240,0) 30%, rgba(255,252,240,.9) 45%, #fffdf5 50%, rgba(255,252,240,.9) 55%, rgba(255,252,240,0) 70%);
+  background-size: 46% 100%; background-repeat: no-repeat; background-position: -60% 0;
+  animation: clip-eraser .46s ease-in-out 1 both;
+}
+@keyframes clip-eraser {
+  from { background-position: -60% 0; opacity: 0; }
+  14% { opacity: 1; }
+  to { background-position: 170% 0; opacity: .85; }
+}
+#planList li.wiping,
+#planStatus.wiping { animation: eraser-line .36s ease-in both; }
+@keyframes eraser-line {
+  from { opacity: 1; transform: none; filter: none; }
+  35% { opacity: .6; transform: scale(.985); filter: blur(.55px); }
+  to { opacity: 0; transform: scale(.96); filter: blur(2.4px); }
+}
+
+/* ---------- assistant corner ---------- */
+#agentzone { position: fixed; left: 20px; bottom: 128px; z-index: 7; display: flex; align-items: flex-end; gap: 12px; max-width: min(520px, 60%); }
+#avatar { position: relative; width: 52px; height: 52px; flex: 0 0 auto; border-radius: 50%; cursor: pointer;
+  background: radial-gradient(circle at 32% 26%, #f7ecd2, #d8c294 60%, #b59a66);
+  border: 2px solid #6d5834; display: grid; place-items: center; box-shadow: 0 6px 14px rgba(20,10,0,.4); }
+#avatar.folded::after { content: "▸"; position: absolute; top: -3px; right: -3px; width: 18px; height: 18px;
+  display: grid; place-items: center; border-radius: 50%; background: var(--paper); border: 1.5px solid #6d5834;
+  color: #6d5834; font: 700 11px var(--sans); box-shadow: 0 2px 4px rgba(20,10,0,.35); }
+#avatar em.ring { position: absolute; inset: -6px; border-radius: 50%; border: 2px dashed transparent; }
+#avatar.working .ring { border-color: rgba(255, 190, 90, .8); animation: spin 4.5s linear infinite; }
+#avatar.asking .ring { border-color: rgba(220, 100, 70, .9); animation: spin 2s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* avatar glyph: gears while the assistant works, coffee whenever it is off duty */
+#avatar .ico { display: none; }
+#avatar .machines { width: 34px; height: auto; }
+#avatar .coffee { display: block; width: 31px; height: auto; }
+#avatar .cup, #avatar .wisp { fill: none; stroke: #4c3a1c; stroke-linecap: round; }
+#avatar .cup { stroke-width: 1.8; stroke-linejoin: round; }
+#avatar .wisp { stroke-width: 1.6; opacity: .8; }
+#avatar .w1 { animation: steam 2.8s ease-in-out infinite; }
+#avatar .w2 { animation: steam 2.8s ease-in-out .9s infinite; }
+#avatar .wheel { fill: #4c3a1c; fill-rule: evenodd; }
+#avatar .gear { transform-box: fill-box; transform-origin: 50% 50%; }
+#avatar.working .machines, #avatar.asking .machines { display: block; }
+#avatar.working .coffee, #avatar.asking .coffee { display: none; }
+#avatar.working .g1, #avatar.asking .g1 { animation: spin 6s linear infinite; }
+#avatar.working .g2, #avatar.asking .g2 { animation: spin-rev 3.6s linear infinite; }
+@keyframes spin-rev { to { transform: rotate(-360deg); } }
+@keyframes steam { 0% { opacity: 0; transform: translateY(1.6px); } 35% { opacity: .85; } 100% { opacity: 0; transform: translateY(-3px); } }
+#agentLine {
+  font: italic 13.5px/1.4 var(--serif); color: rgba(255, 240, 210, .88);
+  background: rgba(28, 16, 5, .55); border-radius: 10px; padding: 6px 12px;
+  text-shadow: 0 1px 2px rgba(0,0,0,.4); margin-bottom: 4px;
+}
+/* the pencil rides the last character of the line while it is being written, rests on it while
+   the assistant sits with that state, and lifts away once the line is finished and settled */
+#agentLine .pencil {
+  display: inline-block; width: 13px; height: 13px; margin-left: 1px; vertical-align: -2px;
+  transform-origin: 12% 88%; opacity: .95; color: #f0d9a4;
+  transition: opacity .22s ease, transform .22s ease, width .22s ease;
+}
+#agentLine .pencil svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#agentLine .pencil .tip { fill: #3a2a12; }
+#agentLine .pencil .ferrule { fill: #b98f47; }
+#agentLine .pencil .body { fill: currentColor; }
+#agentLine.writing .pencil { animation: pen-nib .34s steps(2, jump-none) infinite; }
+#agentLine .pencil.resting { animation: none; transform: rotate(0); opacity: .8; }
+#agentLine .pencil.lifted { animation: none; opacity: 0; width: 0; margin-left: 0; transform: translate(4px, -7px) rotate(18deg); }
+@keyframes pen-nib {
+  from { transform: translateY(0) rotate(-3deg); }
+  to { transform: translateY(-.9px) rotate(1.5deg); }
+}
+#bubble {
+  position: absolute; left: 0; bottom: calc(100% + 14px); width: min(520px, 78vw);
+  background: linear-gradient(175deg, #fffdf4, var(--paper)); border: 1px solid var(--paper-edge);
+  border-radius: 8px; box-shadow: var(--card-shadow); padding: 14px 16px 12px;
+  font: 14px/1.55 var(--serif); color: var(--ink); max-height: 240px; overflow: auto; white-space: pre-wrap;
+}
+#bubble::after { content: ""; position: absolute; bottom: -9px; left: 34px; width: 16px; height: 16px;
+  background: var(--paper); border-right: 1px solid var(--paper-edge); border-bottom: 1px solid var(--paper-edge);
+  transform: rotate(45deg); }
+#bubble .caret { display: inline-block; width: 7px; height: 15px; background: var(--accent); vertical-align: -2px; animation: pulse .9s infinite; }
+#bubble .md { font-family: var(--serif); }
+#bubble .md h1, #bubble .md h2, #bubble .md h3 { font-size: 15px; margin: 8px 0 4px; }
+#bubble .md p { margin: 5px 0; }
+#bubble .md ul, #bubble .md ol { margin: 4px 0 4px 20px; padding: 0; }
+#bubble .md pre { font: 11.5px var(--mono); background: #00000012; padding: 8px; border-radius: 6px; overflow: auto; }
+
+/* ---------- question cards ---------- */
+#questions { position: fixed; top: 112px; left: 50%; transform: translateX(-50%); z-index: 40; width: min(560px, 92%); display: flex; flex-direction: column; gap: 12px; }
+.qcard {
+  background: linear-gradient(175deg, #fff9ea, #f7ecd2); border: 1px solid #d9b877;
+  border-left: 6px solid #c0392b; border-radius: 8px; box-shadow: var(--card-shadow); padding: 14px 16px;
+  animation: drop-in .4s cubic-bezier(.2,.9,.3,1.3); position: relative;
+}
+.qcard .tape { position: absolute; top: -10px; right: 14px; transform: rotate(3deg); background: rgba(192,57,43,.9); color: #fff2e0; font: 700 10px var(--sans); letter-spacing: 1.5px; padding: 3px 10px; border-radius: 2px; }
+.qcard .q { font: 600 15.5px/1.45 var(--serif); color: #3b2d18; white-space: pre-wrap; }
+.qcard .opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.qcard .opt {
+  font: 600 12.5px var(--sans); color: #5a4326; background: #fffdf2;
+  border: 1.6px solid #8a6d3f; border-radius: 6px; padding: 6px 13px;
+  box-shadow: 0 2px 0 #8a6d3f; transition: .1s;
+}
+.qcard .opt:hover { background: #f6e7c8; transform: translateY(-1px); }
+.qcard .opt:active { transform: translateY(1px); box-shadow: none; }
+.qcard .free { display: flex; gap: 8px; margin-top: 10px; }
+.qcard .free input { flex: 1; border: 1px solid #cbb88a; border-radius: 6px; padding: 7px 10px; font: 13px var(--sans); background: #fffefa; color: var(--ink); }
+.qcard .free button { border: 1px solid #8a6d3f; background: #efe0bd; border-radius: 6px; padding: 0 14px; color: var(--ink); }
+.qcard .x { position: absolute; top: 8px; right: 10px; background: none; border: none; color: #8a6d3f; font-size: 15px; }
+
+/* ---------- desk pad ---------- */
+#pad {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: 16px; z-index: 10;
+  width: min(680px, 94%);
+  background: linear-gradient(#f6efe2, #e9dfc8); border: 1px solid #cbbfa0; border-radius: 12px;
+  box-shadow: 0 14px 26px -10px rgba(20,10,0,.55), inset 0 1px 0 #fffdf6;
+  padding: 10px 12px 8px;
+}
+#pad::before { content: ""; position: absolute; top: 5px; left: 8px; right: 8px; height: 3px; border-radius: 2px; background: repeating-linear-gradient(90deg, #b3453a 0 14px, transparent 14px 20px); opacity: .5; }
+/* the fold: the textarea folds away under the pointer, the bar — mic, hint, dot, step back,
+   summon — always stays. #pad is a fixed child of #desk: folding toggles a class, it never
+   transforms #desk, so the ⌥←/⌥→ sweep (which only moves #stacks/#clipboard) keeps working folded. */
+#padBody { max-height: 32vh; overflow: hidden; transition: max-height .14s ease, opacity .14s ease; }
+body.pad-folded #pad { padding: 6px 12px 5px; }
+body.pad-folded #padBody { max-height: 0; opacity: 0; }
+#padText {
+  width: 100%; resize: none; border: none; outline: none; background: transparent;
+  font: 14.5px/1.5 var(--serif); color: var(--ink); padding: 6px 26px 2px 4px; max-height: 28vh; overflow: auto;
+}
+.padrow { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+/* The hint is the one stretchable thing in a row of fixed buttons, and it is a hint: it gives way to
+   the controls (the library's two icons, the doubts tick, summon) by ellipsis rather than by wrapping
+   the bar into two lines. */
+.padrow .hint { font: italic 11.5px var(--serif); color: var(--ink-soft); cursor: pointer; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* the pad's own microphone: dictation lands in the box, nothing ever sends itself */
+#padMic {
+  flex: 0 0 auto; width: 28px; height: 28px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--paper-edge); background: #fffdf4; color: inherit;
+  font-size: 13px; line-height: 1; display: grid; place-items: center;
+}
+#padMic:hover { background: var(--paper-2); }
+#padMic[disabled] { opacity: .4; cursor: default; }
+#padMic.rec { border-color: #c0392b; background: #fbd9cc; animation: record-pulse 1.2s infinite; }
+@media (hover: none) { #padMic { width: 32px; height: 32px; } }
+/* folding must never look like discarding: the dot says unsent text is in the box */
+.paddot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--brass); box-shadow: 0 0 0 2px rgba(154,123,45,.25); }
+#btnSummon {
+  font: 600 13.5px var(--sans); color: #fdf6e3; background: linear-gradient(#2a7a6c, #1d6a5f);
+  border: 1px solid #14453e; border-radius: 9px; padding: 8px 18px;
+  box-shadow: 0 3px 0 #0f332e, 0 8px 14px -6px rgba(0,0,0,.5);
+}
+#btnSummon:hover { filter: brightness(1.08); }
+#btnSummon:active { transform: translateY(2px); box-shadow: 0 1px 0 #0f332e; }
+#btnSummon[disabled] { filter: saturate(.4) brightness(.85); cursor: default; }
+#btnAbort { font: 600 12px var(--sans); color: var(--red); background: none; border: 1px solid var(--red); border-radius: 8px; padding: 6px 12px; }
+#btnAbort:hover { background: #f8e8de; }
+/* the note box's own 🔥: the same action as the drawer's fire button, so it is wired to the same
+   function and asks the same question first. It is an icon the size of the mic beside it, at the far end
+   of the row past the hint: reaching for the green Summon button must never cross the button that burns
+   papers, and the row has to keep the shortcut hint readable with one more control in it. */
+#btnPadFire {
+  flex: 0 0 auto; width: 28px; height: 28px; padding: 0; border-radius: 50%;
+  border: 1px solid rgba(163,61,46,.5); background: none; color: var(--red);
+  font-size: 13px; line-height: 1; display: grid; place-items: center;
+}
+#btnPadFire:hover { background: rgba(163,61,46,.1); border-color: var(--red); }
+@media (hover: none) { #btnPadFire { width: 32px; height: 32px; } }
+
+/* ---------- the prompt library ----------
+   Two small controls beside the box, and one popover above it. The star is the whole save gesture and
+   only takes the pointer when there is something in the box worth keeping; the book only exists once
+   the library does, so nothing here is a door onto an empty room. The star keeps its space while it is
+   quiet (visibility, not display) so the row does not jump under the first character typed. */
+.libbtn {
+  flex: 0 0 auto; width: 28px; height: 28px; padding: 0; border-radius: 50%; position: relative;
+  border: 1px solid var(--paper-edge); background: #fffdf4; color: var(--pad-ink);
+  font: 13px/1 var(--sans); display: grid; place-items: center;
+}
+.libbtn:hover { background: var(--paper-2); }
+.libbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.libbtn.libgate { display: none; }
+.libbtn[disabled] { cursor: default; }
+@media (hover: none) { .libbtn { width: 32px; height: 32px; } }
+/* the count: a library you cannot see the size of is a library you forget you have */
+.libn {
+  position: absolute; top: -5px; right: -5px; min-width: 15px; height: 15px; padding: 0 3px;
+  border-radius: 999px; background: var(--brass); color: #fffdf4;
+  font: 700 9px/15px var(--sans); text-align: center;
+}
+.libn:empty { display: none; }
+#chatForm .libbtn { width: 26px; height: 26px; font-size: 12px; } /* the panel's row is shallower than the pad's */
+
+.libpop {
+  position: fixed; z-index: 60; display: flex; flex-direction: column; overflow: hidden;
+  background: linear-gradient(178deg, #fffdf4, var(--paper) 60%); color: var(--ink);
+  border: 1px solid var(--paper-edge); border-radius: 12px;
+  box-shadow: 0 18px 34px -12px rgba(40,22,4,.55), 0 3px 8px rgba(40,22,4,.25);
+}
+.libhead { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px dashed var(--paper-edge); font: 700 13.5px var(--serif); }
+.libhead .ghost { margin-left: auto; background: none; border: 1px solid #b3a37c; border-radius: 8px; padding: 3px 10px; color: var(--ink-soft); font: 600 11.5px var(--sans); cursor: pointer; }
+.libcount { font: 11px var(--mono); color: var(--ink-faint); }
+/* the naming row: one field, prefilled from the prompt's own first line, Enter accepts */
+.libsave { display: grid; grid-template-columns: 1fr auto auto; gap: 7px; align-items: center; padding: 10px 12px; background: rgba(217,178,95,.14); border-bottom: 1px dashed var(--paper-edge); }
+.libsave input { grid-column: 1 / -1; width: 100%; border: 1px solid #cbb88a; border-radius: 7px; padding: 6px 9px; font: 13.5px var(--serif); background: #fffefa; color: var(--ink); }
+.libsave input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+.libsave button { border-radius: 7px; padding: 5px 12px; font: 600 12px var(--sans); cursor: pointer; }
+.libsave #libSaveGo { justify-self: end; background: linear-gradient(#2a7a6c, #1d6a5f); border: 1px solid #14453e; color: #fdf6e3; }
+.libsave #libSaveGo[disabled] { opacity: .55; }
+.libsave .ghost { background: none; border: 1px solid #b3a37c; color: var(--ink-soft); }
+.libwho { grid-column: 1 / -1; font: 11px var(--mono); color: var(--ink-faint); }
+
+.libbody { flex: 1; overflow: auto; padding: 4px 0; }
+.libbody:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.libempty { padding: 20px 16px; font: italic 13px/1.5 var(--serif); color: var(--ink-soft); }
+.librow { position: relative; padding: 9px 40px 9px 14px; cursor: pointer; border-bottom: 1px dashed rgba(160,140,100,.28); }
+.librow:hover, .librow:focus-visible { background: var(--paper-2); outline: none; }
+.libtop { display: flex; align-items: baseline; gap: 8px; }
+.libtitle { font: 700 13.5px var(--serif); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.libmeta { margin-left: auto; flex: 0 0 auto; font: 10.5px var(--mono); color: var(--ink-faint); }
+.libtext {
+  margin-top: 3px; font: 12.5px/1.45 var(--serif); color: var(--ink-soft); white-space: pre-wrap;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.libdel {
+  position: absolute; top: 7px; right: 8px; width: 22px; height: 22px; border-radius: 50%;
+  border: 1px solid transparent; background: none; color: var(--ink-faint);
+  font: 12px/1 var(--sans); display: grid; place-items: center; cursor: pointer;
+}
+.libdel:hover { border-color: var(--red); color: var(--red); background: rgba(163,61,46,.08); }
+@media (hover: none) { .libdel { width: 32px; height: 32px; top: 4px; right: 4px; } .librow { padding-right: 48px; } }
+.libfoot { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px dashed var(--paper-edge); background: rgba(246,239,226,.7); }
+.libfoot input { flex: 1; min-width: 0; border: 1px solid #cbb88a; border-radius: 7px; padding: 5px 9px; font: 12.5px var(--sans); background: #fffefa; color: var(--ink); }
+.libfoot input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+.libfoot .ghost { flex: 0 0 auto; background: none; border: 1px solid #b3a37c; border-radius: 7px; padding: 4px 10px; color: var(--ink-soft); font: 600 11.5px var(--sans); cursor: pointer; }
+.libfoot .ghost[disabled] { opacity: .45; cursor: default; }
+
+/* drop overlay */
+#drophint {
+  position: fixed; inset: 46px 0 0; z-index: 50; display: none; place-items: center;
+  background: rgba(30, 18, 6, .55); backdrop-filter: blur(3px);
+}
+#drophint span { font: 700 22px var(--serif); color: #ffe9b8; border: 3px dashed #d9b25f; border-radius: 16px; padding: 30px 60px; }
+body.dragging #drophint { display: grid; }
+
+/* ---------- trace drawer ---------- */
+#drawer {
+  position: fixed; left: 0; right: 0; bottom: 0; height: 44vh; z-index: 45;
+  background: rgba(24, 15, 7, .96); backdrop-filter: blur(6px); border-top: 3px solid #d9b25f;
+  display: flex; flex-direction: column; box-shadow: 0 -12px 30px rgba(0,0,0,.5);
+}
+#drawerHead { display: flex; align-items: center; gap: 12px; padding: 8px 14px; color: #e8d9b5; font: 700 13px var(--sans); border-bottom: 1px solid rgba(255,230,180,.15); }
+#chips { display: flex; gap: 6px; }
+.chip { font: 600 11px var(--sans); color: #cbb98e; background: rgba(255,255,255,.06); border: 1px solid rgba(255,230,180,.22); border-radius: 999px; padding: 3px 10px; }
+.chip.on { background: #d9b25f; color: #2c1c08; border-color: #d9b25f; }
+#drawer .ghost { background: none; border: 1px solid rgba(255,255,255,.25); color: #d8caa8; border-radius: 8px; padding: 3px 12px; }
+#drawer .ghost.danger { color: #f2a58e; border-color: rgba(226,124,100,.55); } /* the drawer is always dark — --red would vanish here */
+#drawer .ghost.danger:hover { background: rgba(163,61,46,.3); color: #ffdccf; border-color: #e27c64; }
+#trace { flex: 1; overflow: auto; padding: 10px 14px 26px; font: 12px/1.5 var(--mono); }
+.te { display: grid; grid-template-columns: 52px 64px 1fr; gap: 8px; padding: 3px 0; border-bottom: 1px dashed rgba(255,230,180,.07); color: #cfc09c; }
+.te .ts { opacity: .5; }
+.te .who { font-weight: 700; }
+.te .body { white-space: pre-wrap; word-break: break-word; min-width: 0; }
+/* a row still being inked carries a caret in its body */
+.te .caret { display: inline-block; width: 6px; height: 1.05em; background: #d9b25f; vertical-align: -2px; animation: pulse .9s infinite; }
+.tool .dur { opacity: .5; font-style: italic; }
+.te.you .who { color: #8ecbff; } .you .body { color: #cfe6ff; }
+.te.say .who { color: #ffd98a; } .say .body { color: #ffedc2; font-family: var(--serif); font-size: 13px; }
+.te.steer .who { color: #7fc7a8; }
+.te.tool .who { color: #9fe0c8; } .tool .body { color: #b9e6d2; }
+.tool .args { opacity: .75; }
+.tool.err .who { color: #ff9d84; } .tool.err .body { color: #ffb9a4; }
+.te.think .who { color: #9b8c72; } .think .body { color: #a89a80; font-style: italic; }
+.te.status .who { color: #d9b25f; } .status .body { color: #c8a961; font-style: italic; }
+.te.ask .who { color: #ffb3a1; } .ask .body { color: #ffcdb8; }
+.te.answer .who { color: #ffb3a1; font-weight: 700; }
+.te.plan .who { color: #c9e08e; } .plan .body { color: #d8e8ad; }
+.te.artifact .who { color: #b9e08e; }
+/* a live row — the block is open and the ink is arriving — outvotes the per-kind colours */
+.te.live .who { color: #f0d9a4; }
+.te.live .body { color: #ffedc2; }
+.te details { margin: 0; }
+.te summary { cursor: pointer; opacity: .8; }
+.te pre { margin: 4px 0; padding: 8px 10px; background: rgba(255,240,200,.06); border-radius: 6px; overflow: auto; max-height: 220px; }
+/* the way back down. Hidden while the drawer is being followed; it appears with a count of what
+   arrived while the human was reading somewhere else, and that count is its whole label. */
+#btnTraceBottom { border-color: #d9b25f; color: #ffe9b8; background: rgba(217,178,95,.18); }
+#btnTraceBottom:hover { background: rgba(217,178,95,.32); }
+/* it is a scroll region you can now tab into — say so where the log itself begins */
+#trace:focus-visible { outline: 2px solid #d9b25f; outline-offset: -2px; border-radius: 6px; }
+
+/* ---------- the side chat ----------
+   A conversation, not a log: it wears the desk's paper rather than the drawer's ink, and it sits
+   beside the desk rather than over it, because it is something you talk to and not something you
+   read along with. */
+#chatpanel {
+  position: fixed; top: 49px; right: 0; bottom: 0; width: var(--chat-w, min(430px, 100vw)); z-index: 46;
+  display: flex; flex-direction: column;
+  background: linear-gradient(178deg, #fffdf4, var(--paper) 70%); color: var(--ink);
+  border-left: 1px solid var(--paper-edge); box-shadow: -16px 0 34px -18px rgba(0,0,0,.5);
+  animation: chatIn .18s ease-out;
+}
+@keyframes chatIn { from { transform: translateX(22px); opacity: .4; } }
+/* the panel's left edge, made grabbable — the one thing you may drag on it. It stays almost invisible
+   until the pointer shows interest (a brass hairline over the border it sits on), then answers with a
+   grab pill in the middle of the edge, so the draggable line is not a 3px surprise. */
+#chatGrip {
+  position: absolute; left: -5px; top: 0; bottom: 0; width: 11px; z-index: 2;
+  cursor: ew-resize; touch-action: none;
+}
+#chatGrip::before {
+  content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 3px; border-radius: 3px;
+  background: transparent; transition: background .12s ease;
+}
+#chatGrip::after {
+  content: ""; position: absolute; left: 1px; top: 50%; margin-top: -18px; width: 9px; height: 36px;
+  border-radius: 5px; background: rgba(127,100,35,.14); border: 1px solid var(--brass-deep);
+  opacity: 0; transition: opacity .12s ease;
+}
+#chatGrip:hover::before, #chatGrip:focus-visible::before, body.chat-resizing #chatGrip::before { background: rgba(127,100,35,.45); }
+#chatGrip:hover::after, #chatGrip:focus-visible::after, body.chat-resizing #chatGrip::after { opacity: 1; }
+#chatGrip:focus-visible { outline: none; }
+#chatGrip:focus-visible::before { background: var(--brass-deep); }
+/* the pointer must not change its mind every time it slips off an 11px strip mid-drag */
+body.chat-resizing { cursor: ew-resize; user-select: none; }
+body.chat-resizing #chatLog { pointer-events: none; }
+#chatHead {
+  display: flex; align-items: center; gap: 8px; padding: 9px 12px;
+  border-bottom: 1px dashed var(--paper-edge); font: 700 14px var(--serif);
+}
+#chatHead .ghost { background: none; border: 1px solid #b3a37c; border-radius: 8px; padding: 4px 10px; color: var(--ink-soft); font: 600 12px var(--sans); }
+#chatHead .ghost.danger { color: var(--red); border-color: rgba(163,61,46,.5); }
+#chatHead .ghost.danger:hover { background: rgba(163,61,46,.1); }
+/* the fold-away control is the one button in this row a person is meant to find without being told,
+   and it is not a destructive one — so it wears readable brass rather than the red of the 🗑 beside it,
+   which is the only control in here that actually loses the conversation. */
+#chatHead .ghost.collapse { color: var(--brass-deep); border-color: var(--brass-deep); }
+#chatHead .ghost.collapse:hover { background: rgba(217,178,95,.2); }
+/* the topbar's own tell: a lit dot while the chat is thinking or answering */
+#btnChat .chatdot { width: 7px; height: 7px; border-radius: 50%; background: #7a6f5c; display: inline-block; margin-right: 2px; vertical-align: 1px; }
+#btnChat.working .chatdot { background: #ffb347; animation: pulse 1s infinite; }
+#btnChat.idle .chatdot { background: #4cbf8a; }
+#chatState { font: 600 11px var(--sans); }
+#chatLog { flex: 1; overflow: auto; padding: 12px 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+#chatLog:focus-visible { outline: 2px solid var(--brass-deep); outline-offset: -2px; border-radius: 6px; }
+.chatrow { display: flex; flex-direction: column; gap: 3px; max-width: 94%; }
+.chatrow .by { font: 700 10px var(--sans); letter-spacing: 1.2px; text-transform: uppercase; color: var(--ink-soft); }
+.chatrow .said { border-radius: 10px; padding: 8px 11px; font: 14px/1.5 var(--serif); word-break: break-word; }
+.chatrow.you { align-self: flex-end; align-items: flex-end; }
+.chatrow.you .said { background: rgba(29,106,95,.13); border: 1px solid rgba(29,106,95,.28); white-space: pre-wrap; }
+.chatrow.waka { align-self: flex-start; }
+.chatrow.waka .said { background: #fffdf4; border: 1px solid var(--paper-edge); box-shadow: 0 2px 6px -3px rgba(40,22,4,.3); }
+.chatrow.waka .said .md > :first-child { margin-top: 0; }
+.chatrow.waka .said .md > :last-child { margin-bottom: 0; }
+.chatrow.waka .said .caret { display: inline-block; width: 6px; height: 1.05em; background: var(--brass-deep); vertical-align: -2px; animation: pulse .9s infinite; }
+/* the step line: what the assistant is doing — thinking, reaching for a tool — in the bubble the
+   answer is about to take over. Softer and sans, so a step is never mistaken for a settled sentence. */
+.chatrow .said .md.step { font: italic 13.5px/1.5 var(--sans); color: var(--ink-soft); }
+.chatrow.ask .said { background: rgba(163,61,46,.08); border: 1px solid rgba(163,61,46,.3); font-style: italic; white-space: pre-wrap; }
+.chatrow.answer { align-self: flex-end; }
+.chatrow.answer .said { background: rgba(217,178,95,.16); border: 1px dashed var(--brass-deep); white-space: pre-wrap; }
+.chatrow.error .said { background: rgba(163,61,46,.12); border: 1px solid rgba(163,61,46,.45); color: var(--red); font: 12.5px/1.45 var(--mono); white-space: pre-wrap; }
+.chatrow .when { font: 10px var(--mono); color: var(--ink-faint); }
+.chatopts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.chatopts button { font: 600 12px var(--sans); border: 1px solid var(--brass-deep); color: var(--brass-deep); background: none; border-radius: 999px; padding: 3px 11px; }
+.chatopts button:hover { background: rgba(217,178,95,.18); }
+.chatempty { margin: auto 0; text-align: center; font: italic 13.5px var(--serif); color: var(--ink-soft); padding: 20px; }
+#chatAsks { flex: 0 0 auto; }
+#chatForm { flex: 0 0 auto; border-top: 1px dashed var(--paper-edge); padding: 9px 12px 11px; }
+#chatText {
+  width: 100%; resize: none; border: 1px solid var(--paper-edge); border-radius: 8px;
+  background: #fffdf4; color: var(--ink); font: 14px/1.45 var(--serif); padding: 8px 10px;
+}
+#chatText:focus-visible { outline: 2px solid var(--brass-deep); outline-offset: 1px; }
+#chatForm .padrow .hint { font: italic 11px var(--serif); color: var(--ink-faint); }
+#chatSend { border-radius: 8px; padding: 5px 14px; }
+@media (hover: none) { #chatGrip { width: 22px; left: -11px; } } /* a finger needs a real edge to catch */
+@media (max-width: 560px) { #chatpanel { width: 100vw; } #chatGrip { display: none; } } /* here the panel *is* the window: nothing to resize */
+/* With the panel standing, the note box centres itself in the desk that is left of it: the panel is
+   stacked above the pad, and a Summon button slid under the panel is one you cannot press — which the
+   human can now also cause by dragging the edge, so the two surfaces stop fighting for the same pixels. */
+@media (min-width: 561px) {
+  body.chat-open #pad {
+    left: calc(50% - var(--chat-w, 430px) / 2);
+    width: min(680px, 100vw - var(--chat-w, 430px) - 28px);
+  }
+}
+
+/* ---------- modals ---------- */
+/* The confirm is the one dialog that is always opened FROM another dialog (putting a review aside, emptying
+   the shelf), so it has to sit above the scrims rather than in DOM order with them — otherwise the question
+   is painted underneath the paper it is asking about. */
+#askScrim { z-index: 96; }
+.scrim { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: rgba(22, 12, 4, .55); backdrop-filter: blur(4px); padding: 20px; }
+.modal {
+  width: min(660px, 100%); max-height: 92vh; overflow: hidden; display: flex; flex-direction: column;
+  background: linear-gradient(178deg, #fffdf4, var(--paper) 70%); color: var(--ink);
+  border: 1px solid var(--paper-edge); border-radius: 10px; box-shadow: 0 30px 60px -20px rgba(0,0,0,.6);
+}
+.modal.wide { width: min(980px, 100%); height: min(84vh, 760px); }
+.modal.slim { width: min(420px, 100%); padding: 20px; overflow-y: auto; } /* the settings dialog outgrows the viewport on a laptop */
+.modal > header { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px dashed var(--paper-edge); font: 700 15px var(--serif); }
+.modal header .ghost, .modal header button.ghost { background: none; border: 1px solid #b3a37c; border-radius: 8px; padding: 5px 12px; color: var(--ink-soft); font: 600 12px var(--sans); }
+.modal header button:not(.ghost) { font: 600 12.5px var(--sans); color: #fdf6e3; background: linear-gradient(#2a7a6c, #1d6a5f); border: 1px solid #14453e; border-radius: 8px; padding: 6px 14px; }
+/* the margin toggle wears the house "on" look while pressed — margin open */
+#viewerMargin[aria-pressed="true"] { color: var(--accent-ink); border-color: var(--accent); background: rgba(29,106,95,.08); }
+#viewerBody { flex: 1; overflow: auto; padding: 18px 22px; }
+/* ---------- the pile you came from: ◂ n/N ▸ in the viewer's own name-line ----------
+   Reading one paper of a pile is the middle of a stack, not the whole of it, so the modal that lifts a
+   sheet off the desk has to be able to reach the sheet beside it. The cluster sits against the title —
+   where the eye already is when it arrives — and is one control group to the keyboard too (← and →).
+   The counter is not a decoration: it is the door to the index of the whole run, and it is the number
+   that tells you whether ▸ is worth a click or the index is the faster way there. */
+#viewerTitle { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#viewerModal { position: relative; } /* the index hangs under the name-line, so the modal is its frame */
+.vnav { flex: 0 0 auto; display: flex; align-items: center; gap: 2px; }
+.vnav .ghost { padding: 5px 9px; min-width: 30px; line-height: 1; }
+@media (hover: none) {
+  /* a pile you can only step through with a thumb needs targets a thumb can hit */
+  .vnav .ghost { min-width: 44px; min-height: 40px; padding: 6px 10px; }
+}
+.vnav .vnav-pos { display: inline-flex; align-items: baseline; gap: 1px; font-variant-numeric: tabular-nums; }
+.vnav .vnav-pos b { font: 700 12.5px var(--mono); color: var(--ink); }
+.vnav .vnav-pos .vp-sep { color: var(--ink-faint); font: 600 11px var(--mono); }
+.vnav .vnav-pos .vp-total { color: var(--ink-faint); }
+.vnav .vnav-pos .vp-where {
+  margin-left: 7px; max-width: 168px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 11px var(--mono); color: var(--ink-faint); text-transform: none; letter-spacing: 0;
+}
+.vnav .ghost:hover { color: var(--accent-ink); border-color: var(--accent); }
+.vnav .vnav-pos[aria-expanded="true"] { color: var(--accent-ink); border-color: var(--accent); background: rgba(29,106,95,.08); }
+/* the index of the run — the same list the dossier prints on its own cover, on the side of the paper */
+.vnav-list {
+  position: absolute; left: 16px; top: 54px; z-index: 4; width: min(420px, calc(100% - 32px));
+  max-height: 62%; overflow: auto; padding: 8px;
+  background: linear-gradient(178deg, #fffdf4, var(--paper)); border: 1px solid var(--paper-edge);
+  border-radius: 10px; box-shadow: 0 18px 34px -12px rgba(0,0,0,.5);
+}
+.vnav-list .vnav-h {
+  padding: 2px 6px 6px; font: 700 9px var(--sans); letter-spacing: 1.2px; text-transform: uppercase;
+  color: var(--ink-faint); border-bottom: 1px dashed var(--paper-edge); margin-bottom: 4px;
+}
+.vnav-list .vnav-row {
+  display: flex; align-items: baseline; gap: 7px; width: 100%; text-align: left; cursor: pointer;
+  background: none; border: 0; border-radius: 7px; padding: 5px 6px; font: 600 12.5px var(--sans); color: var(--ink);
+}
+.vnav-list .vnav-row:hover { background: rgba(29,106,95,.09); }
+.vnav-list .vnav-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.vnav-list .vnav-row.on { background: rgba(127,100,35,.14); box-shadow: inset 3px 0 0 var(--brass-deep); }
+.vnav-list .vr-no { flex: 0 0 auto; font: 700 10px var(--mono); color: var(--brass-deep); }
+.vnav-list .vr-ic { flex: 0 0 auto; font-size: 12px; }
+.vnav-list .vr-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vnav-list .vr-m {
+  flex: 0 1 auto; margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 10.5px var(--mono); color: var(--ink-faint);
+}
+body.dark .vnav-list { background: linear-gradient(178deg, #fffdf4, var(--paper)); }
+#viewerBody .path { font: 11px var(--mono); color: var(--ink-soft); margin-bottom: 12px; }
+#viewerBody pre.raw { font: 12px/1.55 var(--mono); white-space: pre-wrap; word-break: break-word; background: rgba(120,90,40,.06); border: 1px dashed rgba(120,90,40,.25); border-radius: 8px; padding: 12px; }
+#viewerBody img { max-width: 100%; border-radius: 8px; box-shadow: var(--card-shadow); }
+#viewerBody .img-note { font: 11px var(--mono); color: var(--ink-soft); margin-top: 6px; text-align: right; }
+
+/* ---------------- what changed in a linked folder ----------------
+   The Δ panel is the desk's only window into a repo, so it is built like the paper it sits on and
+   not like a code host: the desk's own green and red, at low tint, always carried by the text rather
+   than by a wash behind it. The dark theme darkens the desk and leaves the paper light, so there is
+   one palette here rather than two. */
+.modal.diff { width: min(1100px, 100%); height: min(88vh, 900px); padding: 0; display: flex; flex-direction: column; }
+.modal.diff > header { flex: 0 0 auto; }
+.modal.diff #diffTitle { flex: 0 0 auto; white-space: nowrap; }
+.modal.diff header .dsub { font: 11px var(--mono); color: var(--ink-faint); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#diffNote { flex: 0 0 auto; padding: 7px 16px; font: 11.5px var(--mono); color: var(--ink-faint); background: rgba(154,123,45,.09); border-bottom: 1px dashed rgba(154,123,45,.28); }
+#diffGrid { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 264px minmax(0, 1fr); }
+#diffList { min-height: 0; overflow: auto; border-right: 1px dashed var(--paper-edge); padding: 8px 6px 16px; }
+#diffPane { min-height: 0; overflow: auto; padding: 10px 14px 28px; }
+#diffList .dfile { display: flex; align-items: center; gap: 5px; width: 100%; text-align: left; padding: 4px 6px 4px 4px;
+  border: 1px solid transparent; border-radius: 7px; color: var(--ink); }
+#diffList .dfile:hover { background: rgba(255,255,255,.6); }
+#diffList .dfile[aria-current="true"] { background: #fffdf4; border-color: var(--paper-edge); box-shadow: 0 2px 5px rgba(40,22,4,.14); }
+/* the row is two controls now: a tick box that decides what goes into the commit, and the file itself,
+   which still just opens. They are separate buttons because one click must never be able to guess
+   which of the two you meant. */
+#diffList .dfile .dopen { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 7px;
+  text-align: left; padding: 0; border: 0; background: none; cursor: pointer; color: inherit; font: inherit; }
+#diffList .dfile .stg { flex: 0 0 17px; width: 17px; height: 17px; padding: 0; cursor: pointer;
+  border: 1px solid #b3a37c; border-radius: 4px; background: rgba(255,255,255,.75);
+  color: var(--accent-ink); font: 700 12px var(--mono); }
+#diffList .dfile .stg[aria-checked="true"] { border-color: var(--accent); background: #fff; }
+#diffList .dfile .stg[aria-checked="true"]::before { content: "✓"; }
+#diffList .dfile .stg:hover:not(:disabled) { border-color: var(--brass-deep); }
+/* a box that cannot be ticked says so with a dashed edge rather than a faded one: there is no text in
+   here to lose contrast, and a disabled-looking control that is merely telling you something should
+   not look broken */
+#diffList .dfile .stg:disabled { cursor: default; border-style: dashed; border-color: rgba(163,61,46,.55); background: none; }
+#diffList .dfile .stg:focus-visible, #diffList .dfile .dopen:focus-visible { outline: 2px solid var(--brass-deep); outline-offset: 2px; border-radius: 5px; }
+#diffList .dfile .code { flex: 0 0 16px; width: 16px; height: 16px; line-height: 15px; text-align: center; border-radius: 50%;
+  border: 1px solid var(--paper-edge); font: 700 9px var(--mono); color: var(--ink-faint); }
+#diffList .dfile .code.M { color: var(--brass-deep); border-color: rgba(127,100,35,.5); }
+#diffList .dfile .code.D, #diffList .dfile .code.C { color: var(--red); border-color: rgba(163,61,46,.5); }
+/* the directory end shrinks, never the basename: ten files in one folder are ten different files,
+   and a tail-elided list makes them all read as "backend/resources/js…" */
+#diffList .dfile .f { flex: 1 1 auto; min-width: 0; display: flex; font: 12px var(--mono); overflow: hidden; }
+#diffList .dfile .f .dir { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--ink-faint); } /* the folder end is dimmer by colour alone, never by transparency */
+#diffList .dfile .f .base { flex: 0 0 auto; white-space: nowrap; }
+#diffList .dfile .n { flex: 0 0 auto; font: 11px var(--mono); color: var(--ink-faint); white-space: nowrap; }
+#diffList .dfile .n .a { color: var(--accent-ink); }
+#diffList .dfile .n .r { color: var(--red); }
+/* "staged, and edited again since" — the one state a tick box gets wrong on its own */
+#diffList .dfile .n .again { color: var(--brass-deep); }
+
+/* ---------------- the Δ panel's staging bar ----------------
+   Staging and committing cost one click each and a push costs two, and the bar is what makes that
+   difference visible: the commit button lives on the row, the push button has to be asked and then
+   confirmed, and the confirmation names the remote and the branch the server measured. */
+#commitBar { flex: 0 0 auto; display: grid; gap: 7px; padding: 9px 14px 11px;
+  border-top: 1px dashed var(--paper-edge); background: rgba(255,253,244,.6); }
+#commitMsg { width: 100%; min-height: 56px; resize: vertical; padding: 7px 9px; border-radius: 8px;
+  border: 1px solid var(--paper-edge); background: #fffdf4; color: var(--ink);
+  font: 12.5px/1.5 var(--mono); }
+#commitMsg::placeholder { color: var(--ink-faint); }
+#commitMsg:focus-visible { outline: 2px solid var(--brass-deep); outline-offset: 1px; }
+#commitRow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#commitTally { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#commitTally.warn { color: var(--brass-deep); }
+#commitNote { font: 11.5px/1.5 var(--mono); color: var(--red); }
+#commitNote.work { color: var(--ink-faint); }
+#commitBar button { border: 1px solid #b3a37c; border-radius: 8px; padding: 5px 12px; background: none;
+  color: var(--ink-faint); font: 600 12px var(--sans); cursor: pointer; }
+#commitBar button.ghost:hover:not(:disabled) { color: var(--brass-deep); border-color: var(--brass-deep); background: #fff; }
+#commitBar button:disabled { cursor: default; border-style: dashed; color: var(--ink-faint); }
+#commitBar button:focus-visible { outline: 2px solid var(--brass-deep); outline-offset: 2px; }
+/* commit is the desk's own green: it is a yes that stays on this machine */
+#commitBar #commitBtn { border-color: var(--accent); background: var(--accent); color: #fff; }
+#commitBar #commitBtn:hover:not(:disabled) { background: var(--accent-ink); border-color: var(--accent-ink); }
+/* and the push confirmation is brass — same weight, different promise: this one leaves */
+#pushAsk { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; padding: 7px 10px;
+  border: 1px dashed rgba(127,100,35,.5); border-radius: 8px; background: rgba(154,123,45,.1);
+  font: 12px/1.5 var(--mono); color: var(--ink); }
+#pushAsk .line { flex: 1 1 24ch; min-width: 0; }
+#pushAsk .warn { color: var(--red); }
+#commitBar #pushAsk .yes { border-color: var(--brass-deep); background: var(--brass-deep); color: #fff; }
+#commitBar #pushAsk .yes:hover:not(:disabled) { background: #6a5220; border-color: #6a5220; }
+
+.diff-file { border: 1px dashed var(--paper-edge); border-radius: 9px; margin-bottom: 12px; padding: 8px 0 10px; background: rgba(255,253,244,.6); overflow: hidden; }
+.diff-file-head { padding: 2px 12px 7px; border-bottom: 1px dashed rgba(120,90,40,.2); }
+.diff-file-head .fpath { font: 600 12.5px var(--mono); color: var(--ink); }
+.dmeta { font: 11px var(--mono); color: var(--ink-faint); padding: 3px 12px; }
+.dbinary { font: 11.5px var(--mono); color: var(--brass-deep); background: rgba(154,123,45,.09); margin: 5px 12px; padding: 7px 9px; border-radius: 7px; }
+.dhunk { display: flex; gap: 9px; align-items: baseline; margin: 7px 0 4px; padding: 3px 12px;
+  font: 11px var(--mono); color: var(--brass-deep); background: rgba(154,123,45,.08); border-block: 1px dashed rgba(154,123,45,.26); }
+.dhunk .h-fn { color: var(--ink-faint); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dline { display: flex; align-items: stretch; font: 12px/1.5 var(--mono); }
+.dline .dgutter { flex: 0 0 82px; display: flex; gap: 6px; justify-content: flex-end; padding: 0 8px 0 0;
+  border-right: 1px solid rgba(120,90,40,.16); color: var(--ink-faint); user-select: none; }
+/* no opacity here: dimming by transparency multiplies into the wash behind it and the numbers fall to
+   about 2.4:1, which is not a quiet colour but an unreadable one. The line numbers are the quietest ink
+   that still passes, and they are quiet enough. */
+.dline .dgutter .dl { flex: 0 0 32px; text-align: right; overflow: hidden; }
+.dline .dmark { flex: 0 0 15px; text-align: center; user-select: none; }
+.dline .dtext { flex: 1 1 auto; min-width: 0; padding-right: 12px; white-space: pre; overflow-x: auto; }
+.dline.add { color: var(--accent-ink); background: rgba(29,106,95,.09); }
+.dline.del { color: var(--red); background: rgba(163,61,46,.07); }
+.dline.ctx .dtext { color: var(--ink-faint); }
+.dnoeol { color: var(--brass-deep); font-style: italic; }
+.dcut { margin: 4px 12px; padding: 7px 10px; font: 11.5px var(--mono); color: var(--ink-faint);
+  background: rgba(120,90,40,.07); border: 1px dashed rgba(120,90,40,.25); border-radius: 7px; }
+.dcut button { margin-left: 8px; }
+.dempty, .dpane-note { font: 13px/1.6 var(--serif); color: var(--ink-faint); padding: 16px 4px; max-width: 62ch; }
+#diffPane:focus-visible { outline: 2px solid var(--brass-deep); outline-offset: 2px; border-radius: 8px; }
+.dpane-meta { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; padding: 2px 4px 9px; border-bottom: 1px dashed var(--paper-edge); margin-bottom: 10px; }
+.dpane-meta b { font: 600 12.5px var(--mono); color: var(--ink); }
+.dpane-meta span { font: 11px var(--mono); color: var(--ink-faint); }
+.dpane-meta span.warn { color: var(--red); }
+/* a long line scrolls inside its own row, so a minified bundle never widens the pane and shoves every
+   other line sideways; `wrap` is for when you would rather read it folded */
+#diffPane.wrap .dline .dtext { white-space: pre-wrap; word-break: break-word; overflow-x: visible; }
+@media (max-width: 760px) {
+  #diffGrid { grid-template-columns: 1fr; }
+  #diffList { border-right: 0; border-bottom: 1px dashed var(--paper-edge); max-height: 34vh; }
+}
+
+.modal .md { font: 14.5px/1.65 var(--serif); }
+.md h1, .md h2, .md h3, .md h4 { margin: 1.1em 0 .4em; line-height: 1.25; }
+.md h1 { font-size: 1.55em; } .md h2 { font-size: 1.28em; } .md h3 { font-size: 1.12em; }
+.md p { margin: .55em 0; }
+.md ul, .md ol { margin: .5em 0; padding-left: 1.5em; }
+.md li.task { list-style: none; margin-left: -1.2em; }
+.md .tick { margin-right: 6px; color: var(--accent); }
+.md blockquote { margin: .6em 0; padding: .2em 1em; border-left: 3px solid var(--paper-edge); color: var(--ink-soft); font-style: italic; }
+/* A pytest node id, a file path, a long URL: one unbreakable token in an inline code span, and the line
+   it sat on had nowhere to put it — so it ran past the paper's right edge and straight through the
+   marginalia column, clipping there. overflow-wrap is inherited, so the paper gets it once and prose,
+   code spans, list items and cells all fold together.
+   `break-word`, not `anywhere`, on purpose: it breaks only when a line has no other break left, and it is
+   the one of the two that does NOT shrink min-content sizes — so a wide table still sizes to its columns
+   and scrolls inside .mdtable instead of being squeezed into unreadable slivers by this rule.
+   A fenced block is unaffected either way: white-space: pre gives it no break at all, and pre still
+   scrolls inside its own box, the same house rule as .dtext and .mdtable. */
+.md { overflow-wrap: break-word; }
+/* clone, not slice: a code span folded across two lines reads as two complete chips of the same tint,
+   not one highlight that ends in mid-air. Both spellings — Safari still only knows the prefixed one. */
+.md code { font: .88em var(--mono); background: rgba(120,90,40,.1); border-radius: 4px; padding: 1px 4px;
+  box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.md pre { background: rgba(40,25,10,.08); border-radius: 8px; padding: 10px 12px; overflow: auto; }
+.md pre code { background: none; padding: 0; }
+.md table { border-collapse: collapse; margin: .8em 0; }
+/* A table's min-content width is its widest unbreakable token (a long path in a code span, a URL),
+   which in a narrow pane was wider than the pane itself: overflow ran right through the viewer's
+   marginalia column. The wrapper carries the scroll instead — the same house rule as .dtext and pre:
+   wide content scrolls inside its own row and never widens the pane it sits in. The data-s stamp
+   moves with the block onto the wrapper, so marks anchor exactly as before. */
+.mdtable { overflow-x: auto; max-width: 100%; }
+.mdtable table { border-collapse: collapse; margin: .8em 0; }
+.mdtable th, .mdtable td { border: 1px solid var(--paper-edge); padding: 4px 10px; }
+.mdtable th { background: rgba(120,90,40,.08); }
+.md hr { border: 0; border-top: 1px dashed var(--paper-edge); margin: 1.2em 0; }
+.md img { max-width: 100%; }
+
+#editorGrid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
+#edBody { border: none; outline: none; resize: none; padding: 16px; font: 12.5px/1.6 var(--mono); background: #fffef8; color: var(--ink); border-right: 1px dashed var(--paper-edge); }
+#edPreview { overflow: auto; padding: 16px 22px; background: linear-gradient(#fffdf4, #fbf5e2); }
+#edTitle { flex: 1; min-width: 120px; border: 1px solid transparent; border-bottom: 1px dashed var(--paper-edge); background: transparent; font: 700 15px var(--serif); color: var(--ink); padding: 3px 4px; outline: none; }
+#edTemplate { border: 1px solid #b3a37c; border-radius: 8px; background: #fffdf2; color: var(--ink); padding: 5px 8px; font: 12px var(--sans); }
+
+/* voice */
+#voiceBody { padding: 16px 20px 14px; }
+#voiceStage { text-align: center; margin-bottom: 14px; }
+#voiceBtn { font-size: 34px; width: 84px; height: 84px; border-radius: 50%; border: 3px solid #b3453a; background: #fdeee4; box-shadow: var(--card-shadow); transition: .15s; }
+#voiceBtn:hover { transform: scale(1.05); }
+#voiceBtn.rec { animation: record-pulse 1.2s infinite; border-color: #c0392b; background: #fbd9cc; }
+@keyframes record-pulse { 0% { box-shadow: 0 0 0 0 rgba(192,57,43,.45);} 70% { box-shadow: 0 0 0 18px rgba(192,57,43,0);} 100% { box-shadow: 0 0 0 0 rgba(192,57,43,0);} }
+#voiceTimer { font: 700 16px var(--mono); color: var(--red); margin-top: 6px; }
+#voiceState { font: italic 12.5px var(--serif); color: var(--ink-soft); margin-top: 2px; }
+#voiceText { width: 100%; border: 1px solid var(--paper-edge); border-radius: 8px; padding: 10px; font: 14px/1.55 var(--serif); background: #fffefa; color: var(--ink); resize: vertical; }
+/* which microphone — and whether it is alive */
+#voiceDev { display: flex; align-items: center; gap: 8px; margin: -6px 0 10px; flex-wrap: wrap; }
+#voiceDev .dv-lab { font: 700 10px var(--sans); letter-spacing: 1.2px; text-transform: uppercase; color: var(--ink-soft); flex: 0 0 auto; }
+#voiceInput { flex: 1 1 160px; min-width: 0; font: 12.5px var(--sans); color: var(--ink); background: #fffdf4; border: 1px solid var(--paper-edge); border-radius: 7px; padding: 4px 6px; }
+#voiceCheck { flex: 0 0 auto; font: 600 11px var(--sans); padding: 4px 10px; border: 1px solid var(--paper-edge); border-radius: 7px; background: #fffdf4; color: var(--accent-ink); cursor: pointer; }
+#voiceCheck:hover { background: var(--paper-2); }
+#voiceCheck:disabled { opacity: .45; cursor: default; }
+#voiceLevel { flex: 0 0 auto; font: 11px var(--mono); color: var(--ink-soft); min-width: 44px; }
+/* the machine's own transcription — what it is, and the one click that gets it */
+#voiceAsr { display: flex; align-items: center; gap: 8px; margin: -4px 0 10px; flex-wrap: wrap; }
+#voiceAsr .dv-lab { font: 700 10px var(--sans); letter-spacing: 1.2px; text-transform: uppercase; color: var(--ink-soft); flex: 0 0 auto; }
+#voiceAsrState { flex: 1 1 220px; min-width: 0; font: 11px/1.45 var(--mono); color: var(--ink-soft); }
+#voiceAsrState.quiet { opacity: .75; }
+#voiceAsrState.wait { color: var(--accent-ink); }
+#voiceAsr button { flex: 0 0 auto; font: 600 11px var(--sans); padding: 4px 10px; border: 1px solid var(--paper-edge); border-radius: 7px; background: #fffdf4; color: var(--accent-ink); cursor: pointer; }
+#voiceAsr button:hover { background: var(--paper-2); }
+#voiceAsr button:disabled { opacity: .45; cursor: default; }
+body.dark #voiceAsr button { background: #2a2318; color: #e8d9b0; }
+body.dark #voiceInput, body.dark #voiceCheck { background: #2a2318; color: #e8d9b0; }
+/* what the browser actually reported — no silent failures */
+#voiceDiag { font: 10.5px/1.5 var(--mono); color: var(--ink-soft); opacity: .85; margin-top: 7px; word-break: break-word; }
+/* the flight recorder's block: the session as it happened, copyable in one click.
+   Kept small and dull on purpose — it is evidence, not content. */
+#voiceLogBox { margin-top: 9px; }
+#voiceLogBox .vl-bar { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+#voiceLogBox .dv-lab { font: 700 10px var(--sans); letter-spacing: 1.2px; text-transform: uppercase; color: var(--ink-soft); flex: 0 0 auto; }
+#voiceLogBox button { flex: 0 0 auto; font: 600 11px var(--sans); padding: 3px 9px; border: 1px solid var(--paper-edge); border-radius: 7px; background: #fffdf4; color: var(--accent-ink); cursor: pointer; }
+#voiceLogBox button:hover { background: var(--paper-2); }
+#voiceLogSaved { flex: 1 1 auto; font: 10.5px var(--mono); color: var(--ink-soft); opacity: .8; min-width: 0; }
+#voiceLog { max-height: 132px; overflow: auto; margin: 6px 0 0; padding: 8px 9px; border: 1px dashed var(--paper-edge); border-radius: 8px;
+  background: #fffdf4; color: var(--ink-soft); font: 10px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; }
+body.dark #voiceLogBox button { background: #2a2318; color: #e8d9b0; }
+body.dark #voiceLog { background: #241e15; color: #cbb894; }
+
+/* toasts */
+#toaster { position: fixed; bottom: 18px; right: 18px; z-index: 90; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+.toast {
+  font: 600 13px var(--sans); color: var(--ink); background: linear-gradient(#fffdf4, var(--paper));
+  border: 1px solid var(--paper-edge); border-left: 5px solid var(--brass); border-radius: 6px;
+  padding: 9px 14px; box-shadow: var(--card-shadow); max-width: 380px; animation: drop-in .3s;
+}
+.toast.error { border-left-color: var(--red); }
+.toast.info { border-left-color: var(--accent); }
+
+#askModal #askText { font: 600 14.5px/1.5 var(--serif); }
+#askInput { margin-top: 12px; border: 1px solid var(--paper-edge); border-radius: 8px; padding: 8px 10px; font: 14px var(--serif); background: #fffefa; color: var(--ink); }
+
+/* ---------- check the assumptions ----------
+   The one dialog DeskWork puts in front of the human without being asked for it, so it has to earn the
+   interruption: the ask is a sentence each (no tables, no checkboxes in a grid), the two verdicts read
+   as words rather than a tick box, and the note is a line of prose the human can type without leaving
+   the row. The paper look is the same as every other sheet of the desk; the brass rule down the left of
+   a corrected row is what marks whose sentence now wins. */
+.modal.review { width: min(720px, 100%); max-height: 88vh; }
+.modal.review > header { align-items: flex-start; }
+.revhead { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rstamp { font: 700 9.5px var(--sans); letter-spacing: 1.4px; text-transform: uppercase; color: var(--brass-deep); }
+#reviewTitle { font: 700 16px/1.2 var(--serif); color: var(--ink); }
+.revsub { font: 12.5px/1.45 var(--sans); color: var(--ink-soft); max-width: 60ch; }
+.revbody { flex: 1; overflow: auto; padding: 4px 18px 14px; }
+/* A verdict shows as a rule down the row's left edge, not as a line struck through the sentence: the
+   human may want to re-read what was assumed after correcting it, and a struck sentence cannot be
+   re-read. Green for "yes, that is what I meant", brass-red for "no, the note replaces it". */
+.revrow { border-top: 1px solid var(--paper-edge); border-left: 2px solid transparent; padding: 11px 2px 12px 9px; }
+.revrow:first-child { border-top: 0; }
+.revrow.right { border-left-color: rgba(29,106,95,.5); }
+.revrow.wrong { border-left-color: #b3453a; }
+.revtop { display: flex; gap: 9px; align-items: baseline; }
+.revnum { flex: none; width: 18px; font: 700 10.5px var(--sans); color: var(--brass-deep); text-align: right; }
+.revsay { min-width: 0; }
+.revtext { font: 14px/1.45 var(--serif); color: var(--ink); }
+.revrow.wrong .revtext { color: var(--ink-soft); }
+.revwhy { margin-top: 3px; font: 12px/1.45 var(--sans); color: var(--ink-soft); font-style: italic; }
+.revpick { display: flex; gap: 7px; align-items: center; margin: 8px 0 0 27px; flex-wrap: wrap; }
+.revbtn { font: 600 12px var(--sans); border: 1px solid #b3a37c; border-radius: 7px; background: none; color: var(--ink-soft); padding: 4px 10px; cursor: pointer; }
+.revbtn:hover { color: var(--ink); border-color: var(--brass-deep); }
+.revbtn.right[aria-pressed="true"], .revrow.right .revbtn.right { color: #fdf6e3; background: linear-gradient(#2a7a6c, #1d6a5f); border-color: #14453e; }
+.revbtn.wrong[aria-pressed="true"], .revrow.wrong .revbtn.wrong { color: #fdf6e3; background: linear-gradient(#b3453a, #8f2f24); border-color: #7a2318; }
+.revnote { flex: 1 1 240px; min-width: 160px; font: 13px var(--serif); color: var(--ink); background: #fffefa; border: 1px solid var(--paper-edge); border-radius: 7px; padding: 5px 9px; }
+.revnote:focus { outline: 2px solid rgba(42,122,108,.35); outline-offset: -1px; }
+.revnote-line { font: 12px/1.5 var(--sans); color: var(--ink-soft); font-style: italic; padding: 12px 2px 2px; border-top: 1px dashed var(--paper-edge); }
+.revfoot { display: flex; gap: 10px; align-items: center; padding: 11px 18px; border-top: 1px dashed var(--paper-edge); }
+.revtally { font: 12px var(--sans); color: var(--ink-soft); }
+.revtally.warn { color: #8a5a12; }
+.revfoot button:not(.ghost) { font: 600 12.5px var(--sans); color: #fdf6e3; background: linear-gradient(#2a7a6c, #1d6a5f); border: 1px solid #14453e; border-radius: 8px; padding: 7px 16px; cursor: pointer; }
+.revfoot button:not(.ghost):disabled { opacity: .55; cursor: default; }
+.revfoot .ghost { background: none; border: 1px solid #b3a37c; border-radius: 8px; padding: 5px 12px; color: var(--ink-soft); font: 600 12px var(--sans); cursor: pointer; }
+.revfoot .ghost:disabled { opacity: .45; cursor: default; }
+/* the memo's own verdict marks, wherever the review is read back */
+.rok { color: #1d6a5f; font-weight: 700; }
+.rbad { color: #b3453a; font-weight: 700; }
+.rnone { color: var(--ink-faint); font-weight: 700; }
+
+/* scrollbars */
+* { scrollbar-width: thin; scrollbar-color: rgba(120,90,40,.45) transparent; }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-thumb { background: rgba(120,90,40,.4); border-radius: 6px; }
+
+@media (max-width: 900px) {
+  #clipboard { top: auto; bottom: 210px; right: 12px; width: 250px; max-height: 38vh; }
+  /* clearance for the fixed pad in BOTH its heights — the unfolded (~130px) is the taller
+     value, so these paddings clear the folded ~46px bar too: no pile row hides behind the pad */
+  #stacks { max-width: 100%; padding-bottom: 420px; }
+  #questions { top: 108px; }
+}
+
+/* settings dialog */
+.setrow { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+.setrow label { flex: 0 0 120px; font: 600 12.5px var(--sans); color: var(--ink-soft); }
+.setrow select { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--paper-edge); background: #fffefa; color: var(--ink); font: 14px var(--serif); }
+.setrow label.check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font: 400 13px var(--serif); color: var(--ink); cursor: pointer; }
+.setrow label.check input { width: 16px; height: 16px; accent-color: #2a7a6c; flex: 0 0 auto; }
+/* settings comes in three bands: the global default, this desk's override, this browser */
+.setgroup { margin: 12px 0 0; padding: 10px 0 0; border-top: 1px dashed var(--paper-edge); }
+.setgroup:first-of-type { border-top: 0; margin-top: 4px; padding-top: 0; }
+.sethead { font: 700 10px var(--sans); letter-spacing: 1.4px; text-transform: uppercase; color: var(--ink-soft); }
+.sethead b { color: var(--ink); letter-spacing: 1.4px; }
+.sethead .setsub { display: block; margin-top: 3px; font: italic 400 11.5px var(--serif); letter-spacing: 0; text-transform: none; color: var(--ink-soft); }
+.setgroup .setrow { margin: 8px 0; }
+/* one line under a desk-level select: where this value actually comes from */
+.setsubline { margin: -4px 0 8px 130px; font: italic 11.5px var(--serif); color: var(--ink-soft); }
+.setsubline.inherit { color: var(--accent-ink); }
+.dark .setsubline.inherit { color: var(--accent); }
+#settingsDesk { color: var(--ink); }
+#settingsScrim .hint { font: italic 12.5px var(--serif); color: var(--ink-soft); margin-top: 4px; }
+#notifyHint:not(:empty) { color: #8a5a1c; }
+
+/* the knock controls: a test button whose answer is a fact, and the server's own memory of the
+   last few knocks, so "why didn't I hear about it?" is answered on the page */
+.knockrow { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; flex-wrap: wrap; }
+.knockrow button {
+  font: 600 12.5px var(--sans); color: #23331f; background: linear-gradient(#eaf3e2, #d8e8cd);
+  border: 1px solid #90ac84; border-radius: 8px; padding: 6px 12px; box-shadow: 0 2px 0 #90ac84;
+}
+.knockrow button.ghost { background: transparent; box-shadow: none; color: var(--ink-soft); border-color: var(--paper-edge); }
+.knockout { font: italic 12px var(--serif); color: var(--ink-soft); flex: 1; min-width: 160px; }
+.notifylog {
+  margin: 4px 0 2px; padding: 7px 9px; border: 1px dashed var(--paper-edge); border-radius: 8px;
+  background: rgba(255, 253, 244, .6); font: 11px/1.55 var(--mono); color: var(--ink-faint);
+  max-height: 108px; overflow: auto;
+}
+.notifylog .nl { white-space: pre-wrap; }
+.qcard.fresh { animation: paper-shake 5s linear both; }
+body.dark #notifyHint:not(:empty) { color: #e0b877; }
+#settingsScrim .padrow { margin-top: 12px; }
+
+/* ---- toolchains on this machine ----
+   Evidence, not chrome: a dot for the verdict, one sentence of what it means, the components with
+   their real paths, and the install log where the server terminal shows it. The wording comes from
+   the server (server/tools.js), so these rows never promise something the installer won't do. */
+#toolchainRows { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.tc-row { border: 1px solid var(--paper-edge); border-radius: 9px; padding: 8px 10px; background: #fffdf4; }
+body.dark .tc-row { background: #241d13; }
+.tc-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tc-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-soft); opacity: .6; }
+.tc-dot.ok { background: #2f8f5b; opacity: 1; }
+.tc-dot.warn { background: #c08a2a; opacity: 1; }
+.tc-dot.bad { background: #ab4636; opacity: 1; }
+.tc-dot.wait { background: var(--accent); opacity: 1; animation: tc-pulse 1.2s ease-in-out infinite; }
+@keyframes tc-pulse { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
+.tc-row b { font: 700 12.5px var(--sans); color: var(--ink); }
+.tc-head { flex: 1 1 200px; min-width: 0; font: 11.5px/1.45 var(--serif); color: var(--ink-soft); }
+.tc-sub { margin: 2px 0 0 16px; font: italic 400 11px/1.45 var(--serif); color: var(--ink-soft); opacity: .85; }
+.tc-parts { display: flex; flex-wrap: wrap; gap: 3px 12px; margin: 5px 0 0 16px; }
+.tc-part { font: 10.5px/1.45 var(--mono); color: var(--ink-soft); overflow-wrap: anywhere; }
+.tc-part.yes::before { content: "✓ "; color: #2f8f5b; }
+.tc-part.warn::before { content: "! "; color: #c08a2a; font-weight: 700; }
+.tc-part.no::before { content: "✗ "; color: #ab4636; }
+.tc-btn, .tc-mini { flex: 0 0 auto; font: 600 11px var(--sans); padding: 4px 10px; border: 1px solid var(--paper-edge); border-radius: 7px; background: #fffdf4; color: var(--accent-ink); cursor: pointer; }
+.tc-btn:hover, .tc-mini:hover { background: var(--paper-2); }
+body.dark .tc-btn, body.dark .tc-mini { background: #2a2318; color: #e8d9b0; }
+.tc-mini { font-weight: 500; opacity: .8; }
+.tc-bar { height: 3px; margin: 7px 0 0 16px; border-radius: 3px; background: var(--paper-2); overflow: hidden; }
+.tc-bar i { display: block; height: 100%; background: var(--accent); transition: width .5s ease; }
+.tc-log { margin: 6px 0 0 16px; max-height: 132px; overflow: auto; padding: 6px 8px; border: 1px dashed var(--paper-edge); border-radius: 7px; background: rgba(120, 90, 40, .04); font: 10px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-soft); }
+.tc-note { font: italic 400 11.5px var(--serif); color: var(--ink-soft); }
+.tc-flag { margin: 5px 0 0 16px; font: italic 400 11px/1.45 var(--serif); color: var(--ink-soft); opacity: .8; }
+.tc-foot { display: flex; align-items: center; gap: 9px; margin-top: 7px; }
+
+/* ============ the Team: library, editor, and the strip ============
+   The library rows and the role editor live in the settings dialog (paper palette, dark theme adapts
+   through the variables); the activity strip lives in the drawer, which is always dark, so it carries
+   the drawer's own palette rather than the paper one. */
+.teamlibrow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--paper-edge); }
+.teamlibrow:last-child { border-bottom: 0; }
+.teamlibinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.teamlibinfo b { font: 700 13.5px var(--serif); color: var(--ink); }
+.teamlibmeta { font: italic 400 11.5px var(--serif); color: var(--ink-soft); overflow-wrap: anywhere; }
+.teamlibbtns { flex: 0 0 auto; display: flex; gap: 6px; }
+.teamlibbtns .ghost, #teamsGroup .tc-foot .ghost { background: none; border: 1px solid #b3a37c; border-radius: 7px; padding: 4px 10px; color: var(--ink-soft); font: 600 11.5px var(--sans); cursor: pointer; }
+.teamlibbtns .ghost:hover { background: var(--paper-2); color: var(--ink); }
+.teamlibbtns .ghost.danger { color: var(--red); border-color: rgba(163,61,46,.5); }
+.teamlibbtns .ghost.danger:hover { background: rgba(163,61,46,.1); }
+
+#teamEditorModal { width: min(680px, 100%); max-height: 88vh; overflow-y: auto; padding: 0 20px 20px; }
+#teamEditorModal .padrow { position: sticky; bottom: 0; background: var(--paper); padding: 12px 0 0; }
+.teamrolecard { margin: 10px 0; padding: 12px; border: 1px dashed var(--paper-edge); border-radius: 10px; background: rgba(120, 90, 40, .04); }
+.teamrolegrid { display: flex; gap: 10px; align-items: flex-end; }
+.teamrolegrid .teamfield { flex: 1; min-width: 0; }
+.teamroleactions { flex: 0 0 auto; padding-bottom: 2px; }
+.teamfield { margin: 8px 0; }
+.teamfield label { display: block; margin: 0 0 4px; font: 600 10px var(--sans); letter-spacing: 1.2px; text-transform: uppercase; color: var(--ink-soft); }
+.teamfield input[type="text"], .teamfield textarea, .teamfield select,
+#teamEditorModal .setrow input[type="text"] { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--paper-edge); background: #fffefa; color: var(--ink); font: 13.5px var(--serif); }
+.teamfield textarea { font: 12.5px/1.5 var(--mono); resize: vertical; }
+.teamfield input::placeholder, .teamfield textarea::placeholder { color: var(--ink-soft); opacity: .8; }
+.teamfield select { cursor: pointer; }
+#teamEditorModal .setrow { display: block; margin: 10px 0; }
+#teamEditorModal .setrow label { display: block; margin: 0 0 4px; font: 600 10px var(--sans); letter-spacing: 1.2px; text-transform: uppercase; color: var(--ink-soft); flex: none; }
+/* No dark-mode overrides here, on purpose. The app's dark theme is a dark *desk* with cream *paper*:
+   body.dark keeps --paper light, and every paper surface (sheets, the settings modal, its inputs) stays
+   cream in both themes. The team editor is a paper surface too, so its fields, role cards and footer
+   keep the light styles above in dark mode as well — darkening only the inputs (as an earlier draft
+   did) leaves dark boxes on a cream modal, which reads as broken. The activity strip below is the one
+   exception: it lives in the drawer, which is always dark, so it carries its own dark palette. */
+
+/* the strip: the drawer is always dark, so this is the drawer's palette, not the paper one */
+#teamStrip { padding: 8px 14px; border-bottom: 1px solid rgba(255,230,180,.15); max-height: 34vh; overflow: auto; }
+.teamstriptitle { display: flex; align-items: center; gap: 10px; font: 700 10px var(--sans); letter-spacing: 1.4px; text-transform: uppercase; color: #cbb98e; margin-bottom: 6px; }
+.teamstripfold { margin-left: auto; font: 600 10px var(--sans); letter-spacing: 1px; text-transform: uppercase; padding: 2px 10px; }
+/* folded: the head stays (the count is the news), the rows and any open trace hide, and the strip
+   stops eating the drawer's height so the main trace reads */
+#teamStrip.collapsed { max-height: none; overflow: visible; }
+#teamStrip.collapsed .teamrunrow, #teamStrip.collapsed .teamruntrace { display: none; }
+.teamrunrow { display: flex; align-items: center; gap: 10px; padding: 5px 6px; border-radius: 8px; cursor: pointer; }
+.teamrunrow:hover { background: rgba(255,255,255,.05); }
+.teamrundot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; background: #8a7a58; }
+.teamrundot.st-running { background: #d9b25f; }
+.teamrundot.st-running.working { background: #6fcf8e; animation: teampulse 1.4s ease-in-out infinite; }
+.teamrundot.st-done { background: #6fcf8e; }
+.teamrundot.st-failed { background: #e27c64; }
+.teamrundot.st-aborted, .teamrundot.st-interrupted { background: #8a7a58; }
+@keyframes teampulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+.teamruninfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.teamruninfo b { font: 700 12px var(--sans); color: #e8d9b5; }
+.teamruntask { font: 11.5px/1.4 var(--mono); color: #cfc09c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.teamrunreport { font: italic 11px/1.4 var(--serif); color: #a99a76; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.teamrunerror { font: italic 11px/1.4 var(--serif); color: #f2a58e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.teamrunstatus { flex: 0 0 auto; font: 600 10px var(--sans); letter-spacing: .8px; text-transform: uppercase; color: #cbb98e; }
+.teamruntrace { margin: 2px 6px 8px 25px; padding: 8px 10px; border-left: 2px solid rgba(217,178,95,.4); background: rgba(0,0,0,.25); border-radius: 0 8px 8px 0; cursor: default; }
+.teamruntrace .te { cursor: default; }
+/* the open subagent trace is its own scroll box with the main trace's follower: a head holds the way
+   back down (shown only when the reader scrolled away and ink arrived), the body follows the ink. */
+.teamruntracehead { display: flex; justify-content: flex-end; }
+.teamtracejump { background: rgba(24,15,7,.85); border: 1px solid rgba(255,230,180,.35); color: #ffdccf; border-radius: 999px; padding: 2px 10px; font: 600 10px var(--sans); cursor: pointer; }
+.teamtracejump:hover { color: #fff3d2; border-color: rgba(255,230,180,.6); }
+.teamruntracebody { max-height: 38vh; overflow: auto; }
+
+/* the team at work — a sticky paper banner on the desk itself (not the drawer), so the human sees which
+   subagents are running without opening the trace, and can open any one's trace from here. It is paper
+   on the wood desk, so it uses the paper variables and stays cream in both themes, like every sheet. */
+#teamBar {
+  position: sticky; top: 0; z-index: 6;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 12px 26px 0; /* full width: the clipboard rides below the banner, so it reserves no column */
+  padding: 8px 12px;
+  background: linear-gradient(#fffdf4, var(--paper)); border: 1px solid var(--paper-edge);
+  border-radius: 10px; box-shadow: 0 8px 18px -10px rgba(20,10,0,.55), inset 0 1px 0 #fffdf6;
+}
+#teamBar.hidden { display: none; }
+.teambarlabel { display: inline-flex; align-items: center; gap: 7px; font: 700 10px var(--sans); letter-spacing: 1.3px; text-transform: uppercase; color: var(--ink-soft); }
+.teambarlabel .teampulsedot { width: 9px; height: 9px; border-radius: 50%; background: #3fa668; animation: teampulse 1.4s ease-in-out infinite; }
+.teamchip {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 300px;
+  padding: 4px 11px; border-radius: 999px; border: 1px solid var(--paper-edge);
+  background: #fffefa; color: var(--ink); cursor: pointer; font: 600 12px var(--sans);
+  transition: border-color .12s ease, box-shadow .12s ease;
+}
+.teamchip:hover { border-color: var(--accent); box-shadow: 0 2px 8px -4px rgba(120,80,20,.5); }
+.teamchip .dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: #3fa668; animation: teampulse 1.4s ease-in-out infinite; }
+.teamchip .who { flex: 0 0 auto; }
+.teamchip .task { flex: 0 1 auto; min-width: 0; font: 11px var(--mono); font-weight: 400; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.teambargo { margin-left: auto; flex: 0 0 auto; background: none; border: 1px solid #b3a37c; border-radius: 999px; padding: 4px 11px; color: var(--ink-soft); cursor: pointer; font: 600 11px var(--sans); }
+.teambargo:hover { color: var(--ink); border-color: var(--ink-soft); }
+body.dark .teamchip { background: #fbf4df; }
+body.dark .teambargo { border-color: #8a7a58; color: #d8c9a4; }
+body.dark .teambargo:hover { color: #fff3d2; }
+/* the stop lever: the human's hand on the same switch Waka holds through team_abort. The strip lives in
+   the always-dark drawer, so its stop button wears the drawer palette; the desk banner is paper. */
+.teamrunstop { flex: 0 0 auto; font: 600 10px var(--sans); letter-spacing: .8px; text-transform: uppercase; color: #e8a58f; background: rgba(224,122,92,.14); border: 1px solid rgba(224,122,92,.35); border-radius: 6px; padding: 3px 9px; cursor: pointer; transition: background .12s ease, border-color .12s ease; }
+.teamrunstop:hover { background: rgba(224,122,92,.28); border-color: rgba(224,122,92,.6); color: #ffcdb8; }
+.teambarstop { flex: 0 0 auto; font: 600 11px var(--sans); color: #a3543f; background: #fff8f2; border: 1px solid #e3b6a4; border-radius: 999px; padding: 4px 11px; cursor: pointer; transition: background .12s ease, border-color .12s ease; }
+.teambarstop:hover { background: #ffeee4; border-color: #d08d73; color: #8a3f2c; }
+body.dark .teambarstop { background: #fbf4df; }
+/* While the team is at work the desk banner sits at the top of the desk; the clipboard is fixed to the
+   viewport, so it rides down to stay below the banner (and its bottom edge keeps its old clearance). */
+@media (min-width: 821px) {
+  body.teamworking #clipboard { top: var(--clip-top, 118px); max-height: calc(100vh - var(--clip-top, 118px) - 190px); }
+}
+
+/* ============ clearing the desk ============ */
+
+/* sheets are focusable so Delete has something to point at */
+.sheet { outline: none; }
+.sheet:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; z-index: 5; transform: rotate(0) translateY(-4px) scale(1.02); }
+
+/* the column's own doors: FOLD puts every dossier under it away, CLEAR takes the column off the desk
+   to the shelf. Same pill, different promise — one tidies the desk, the other empties it. */
+.stack > h2 .clear, .stack > h2 .fold {
+  font: 700 9.5px var(--sans); letter-spacing: 1px; text-transform: uppercase;
+  color: rgba(43,27,8,.62); background: rgba(255,255,255,.4); border: 1px solid rgba(43,27,8,.26);
+  border-radius: 999px; padding: 2px 9px; cursor: pointer;
+}
+.stack > h2 .clear:hover { color: var(--red); border-color: var(--red); background: #fff; }
+.stack > h2 .fold:hover { color: var(--accent-ink); border-color: var(--accent); background: #fff; }
+body.dark .stack > h2 .clear, body.dark .stack > h2 .fold { color: rgba(255,235,200,.6); background: rgba(255,255,255,.07); border-color: rgba(255,235,200,.22); }
+body.dark .stack > h2 .clear:hover { color: #ff9d84; border-color: #ff9d84; background: rgba(255,120,80,.12); }
+body.dark .stack > h2 .fold:hover { color: #7fd6c4; border-color: #7fd6c4; background: rgba(29,106,95,.14); }
+
+/* tidy mode: pick sheets, take them off in one go */
+body.selecting .pile { cursor: copy; }
+.sheet.sel { outline: 3px solid var(--accent); outline-offset: 2px; }
+.sheet.sel::before {
+  content: "✓"; position: absolute; left: -9px; top: -9px; width: 22px; height: 22px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--accent); color: #fff;
+  font: 700 12px var(--sans); box-shadow: var(--card-shadow);
+}
+#bulkbar {
+  position: sticky; top: 0; z-index: 9; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 0 0 8px; padding: 9px 26px; font: 600 12.5px var(--sans); color: #f2e5c6;
+  background: rgba(28,18,9,.94); border-bottom: 1px solid rgba(0,0,0,.45);
+  box-shadow: 0 8px 16px -10px rgba(0,0,0,.7);
+}
+#bulkbar .bhint { font: italic 11.5px var(--serif); color: rgba(242,229,198,.66); }
+#bulkbar .bulk { background: transparent; border: 1px solid rgba(255,235,200,.3); color: #efe0bd; border-radius: 8px; padding: 4px 11px; font: 600 12px var(--sans); }
+#bulkbar .bulk:hover { background: rgba(255,255,255,.12); }
+#bulkTake { font: 700 12.5px var(--sans); color: #fdf1e6; background: linear-gradient(#b3453a,#8f2f24); border: 1px solid #6f2018; border-radius: 8px; padding: 6px 14px; }
+#bulkTake:hover { filter: brightness(1.1); }
+#bulkTake[disabled], #shelfBack[disabled], #shelfEmpty[disabled], #bulkDesk[disabled] { opacity: .42; cursor: default; filter: none; }
+
+/* the shelf */
+#shelfBody { flex: 1; overflow: auto; padding: 6px 18px; }
+#shelfBody .shelfempty { padding: 26px 0; text-align: center; font: italic 14px var(--serif); color: var(--ink-soft); }
+.shrow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px dashed var(--paper-edge); }
+.shrow:first-child { border-top: none; }
+.shrow .tx { flex: 1; min-width: 0; }
+.shrow .t { display: block; font: 600 13.5px/1.3 var(--serif); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shrow .p { display: block; margin-top: 2px; font: 11px var(--mono); color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shrow.gone { opacity: .6; }
+.shrow button { font: 600 11.5px var(--sans); border-radius: 7px; padding: 5px 11px; flex: 0 0 auto; }
+.shrow .back { color: #fdf6e3; background: linear-gradient(#2a7a6c,#1d6a5f); border: 1px solid #14453e; }
+.shrow .back:hover { filter: brightness(1.1); }
+.shrow .away { color: var(--red); background: none; border: 1px solid var(--red); }
+.shrow .away:hover { background: #f8e8de; }
+#shelfModal .padrow { padding: 10px 18px 14px; margin-top: 0; }
+#shelfEmpty { font: 700 12.5px var(--sans); color: #fdf1e6; background: linear-gradient(#b3453a,#8f2f24); border: 1px solid #6f2018; border-radius: 8px; padding: 7px 14px; }
+
+/* the archive — the shelf's neighbour in the furniture, the same row shapes */
+#archiveBody { flex: 1; overflow: auto; padding: 6px 18px; }
+#archiveBody .shelfempty { padding: 26px 0; text-align: center; font: italic 14px var(--serif); color: var(--ink-soft); }
+#archiveModal .padrow { padding: 10px 18px 14px; margin-top: 0; }
+#btnArchiveNow { font: 700 12.5px var(--sans); color: #fdf6e3; background: linear-gradient(#2a7a6c,#1d6a5f); border: 1px solid #14453e; border-radius: 8px; padding: 6px 14px; }
+#btnArchiveNow:hover { filter: brightness(1.1); }
+#btnArchiveNow[disabled] { opacity: .42; cursor: default; filter: none; }
+#shelfEmpty:hover { filter: brightness(1.1); }
+#shelfN { font: 700 11px var(--mono); color: #ffd98a; }
+#shelfIcon { display: inline-flex; align-items: center; margin-right: 3px; vertical-align: -2px; }
+
+/* toasts that can put the sheet straight back */
+.toast { display: flex; align-items: center; gap: 12px; }
+.toast .undo { font: 700 11.5px var(--sans); color: var(--accent-ink); background: #fff; border: 1px solid var(--accent); border-radius: 6px; padding: 3px 10px; flex: 0 0 auto; }
+.toast .undo:hover { background: var(--accent); color: #fff; }
+
+/* destructive ghost buttons in modal headers */
+.modal header .ghost.danger { color: var(--red); border-color: var(--red); }
+.modal header .ghost.danger:hover { background: #f8e8de; }
+
+/* ---------- stepping desk to desk: ⌥← / ⌥→ ----------
+   One desk's papers get swept off one side, the next desk's come on from the other,
+   and a lamp-glare travels the same way across the wood. --swap-dir (set per press in
+   app.js) is the direction of travel: 1 forwards, -1 back. Only #stacks and #clipboard
+   move — #pad, #agentzone, #questions are position:fixed children of #desk, and
+   transforming #desk would yank all three out of place mid-sweep.
+   The JS waits SWAP_MS.out / SWAP_MS.in; keep the two in step. */
+:root { --swap-dir: 1; --swap-out: .17s; --swap-in: .34s; }
+#stacks.swap-out { animation: desk-out var(--swap-out) ease-in both; }
+#stacks.swap-in  { animation: desk-in  var(--swap-in) cubic-bezier(.18,.85,.3,1) both; }
+#clipboard.swap-out { animation: clip-away var(--swap-out) ease-in both; }
+#clipboard.swap-in  { animation: clip-appear var(--swap-in) ease-out both; }
+@keyframes desk-out {
+  to { opacity: 0; transform: translateX(calc(var(--swap-dir) * -52px)) rotate(calc(var(--swap-dir) * -.7deg)) scale(.99); }
+}
+@keyframes desk-in {
+  from { opacity: 0; transform: translateX(calc(var(--swap-dir) * 52px)) rotate(calc(var(--swap-dir) * .7deg)) scale(.99); }
+}
+@keyframes clip-away { to { opacity: 0; } } /* the clipboard is a clip on a board: it fades, it doesn't fly */
+@keyframes clip-appear { from { opacity: 0; } }
+#desk.swapping::after { /* the lamp catching the sweep */
+  content: ""; position: fixed; inset: 46px 0 0; z-index: 2; pointer-events: none;
+  background: linear-gradient(105deg, transparent 32%, var(--desk-hi) 50%, transparent 68%);
+  animation: lamp-sweep calc(var(--swap-out) + var(--swap-in)) ease-out both;
+}
+@keyframes lamp-sweep {
+  0% { opacity: 0; transform: translateX(calc(var(--swap-dir) * 26%)); }
+  35% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(calc(var(--swap-dir) * -26%)); }
+}
+/* the chip names the desk you are heading to, and says where along the row you are */
+#wsName { display: inline-block; }
+#wsChip.roll #wsName { animation: ws-roll var(--swap-in) cubic-bezier(.18,.85,.3,1) both; }
+@keyframes ws-roll { from { opacity: 0; transform: translateY(calc(var(--swap-dir) * 13px)); } }
+#wsCount {
+  font: 700 10px var(--mono); color: #ffd98a; letter-spacing: .5px;
+  margin-left: -3px; /* the chip's gap is too wide for a two-glyph counter */
+}
+#wsCount.on { animation: ws-count .42s cubic-bezier(.2,.9,.3,1.4); }
+@keyframes ws-count { from { opacity: 0; transform: translateY(6px) scale(.85); } }
+
+@media (prefers-reduced-motion: reduce) {
+  /* no travel, no glare: the desk simply changes, one short fade */
+  :root { --swap-out: .11s; --swap-in: .17s; }
+  /* a changed diff count still says it changed — the number updates, the ring does not */
+  .sheet .diff.pulse { animation: none; }
+  #stacks.swap-out, #stacks.swap-in, #clipboard.swap-out, #clipboard.swap-in { animation: none; }
+  #stacks.swap-out, #clipboard.swap-out { opacity: 0; }
+  #desk.swapping::after, #wsChip.roll #wsName, #wsCount.on { animation: none; }
+  /* the pad still folds — without motion */
+  #padBody { transition: none; }
+  /* a new paper still says it is new — as a glow that fades, not a shake */
+  .sheet.fresh, .qcard.fresh { animation: fresh-halo 5s ease-out 1 both; }
+  @keyframes fresh-halo {
+    0% { box-shadow: var(--card-shadow), 0 0 0 5px rgba(217,178,95,.9); }
+    30% { box-shadow: var(--card-shadow), 0 0 0 3px rgba(217,178,95,.55); }
+    100% { box-shadow: var(--card-shadow), 0 0 0 0 rgba(217,178,95,0); }
+  }
+  /* the clipboard still comes clean — the lines just go, instead of being dragged off */
+  #clipboard.wiping, #clipboard.wiping #planList::after { animation: none; content: none; }
+  #planList li.wiping, #planStatus.wiping { animation: eraser-line .3s ease-in both; }
+  /* the state line still says what the assistant is doing — it simply says it at once, no pencil */
+  #agentLine .pencil { display: none; }
+}
+
+@media (max-width: 980px) {
+  #topbar { gap: 7px; }
+  #topbar .ghost { padding: 4px 8px; }
+  .railhint { display: none; }
+}
+
+/* ============ Marginalia — the margin, the pens, the out-tray ============
+   The margin is furniture of the desk, not of the document: same stock as the paper, one hairline
+   between the two, and the two pens distinguished by colour AND by weight, so a photocopy in black
+   and white still tells you whose sentence you are reading. */
+
+/* the card's pen: a mark and a count, never a re-sort. Where a sheet sits stays the human's call. */
+.sheet .pens {
+  position: absolute; right: 9px; top: 8px; z-index: 3;
+  font: 700 11px/1 var(--sans); color: var(--red);
+  background: rgba(255,255,255,.78); border: 1px solid rgba(163,61,46,.42);
+  border-radius: 999px; padding: 3px 7px 2px; pointer-events: none;
+}
+.sheet.marked { box-shadow: var(--card-shadow), inset 3px 0 0 var(--red); }
+.sheet .pens + .rm { top: 34px; } /* the pen and the ✕ must not share a corner */
+
+/* the viewer splits: paper left, margin right */
+#viewerBody.has-margin { padding: 0; }
+.sheetgrid { display: grid; grid-template-columns: minmax(0,1fr) 320px; min-height: 100%; }
+.sheetgrid > .sheetpane { padding: 18px 22px; min-width: 0; }
+.sheetgrid > .margin {
+  border-left: 1px solid var(--paper-edge);
+  background: linear-gradient(180deg, rgba(217,178,95,.07), rgba(217,178,95,.02));
+  padding: 16px 16px 40px;
+  overflow: auto;
+}
+/* Labels in the margin column: the `h4` only. `msec` is a pre-existing class — the memo paper's section
+   rows — so reaching through `.msec .mhint` took a whole sentence in a memo and set it in 9.5px uppercase
+   letterspaced micro-caps; the same was true of the margin's own guidance sentence, which is a sentence too.
+   A label is a word or two that names a block. Everything I wrote beside them is prose. */
+.margin h4 { font: 700 9.5px var(--sans); letter-spacing: 1.2px; text-transform: uppercase; color: var(--ink-soft); margin: 0 0 10px; }
+/* folded marginalia: the paper takes the whole pane back, the column waits in the DOM — marks on
+   the spans keep showing, and a new selection opens the margin again, because a mark written for
+   a column nobody can see is how work gets lost. The fold is a per-browser preference, like the
+   pad's: remembered across sheets and reloads, and never applied on its own. */
+.sheetgrid.folded-margin { grid-template-columns: minmax(0,1fr); }
+.sheetgrid.folded-margin > .margin { display: none; }
+.mhint { font: 12.5px/1.5 var(--serif); color: var(--ink-soft); font-style: italic; }
+.msec .mhint { margin-top: 6px; flex: 1 1 240px; }
+
+/* the span itself */
+mark.mk { background: none; color: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 2.5px; cursor: help; }
+mark.mk-objection { text-decoration-color: var(--red); background: rgba(163,61,46,.09); }
+mark.mk-query { text-decoration-color: var(--brass-deep); background: rgba(154,123,45,.10); }
+mark.mk-keep { text-decoration-color: var(--accent); background: rgba(29,106,95,.10); }
+mark.mk-attention { text-decoration-color: var(--ink-soft); text-decoration-style: dashed; }
+mark.mk-doubt { text-decoration-color: #6f6f6f; text-decoration-style: dotted; background: rgba(111,111,111,.10); }
+mark.mk-agent { font-style: italic; } /* the pencil is visibly a different hand */
+mark.mk-lost { text-decoration-style: wavy; opacity: .75; }
+
+/* one mark, one row in the margin */
+.mkrule { border-top: 1px solid var(--paper-edge); padding: 9px 0 10px; margin-bottom: 8px; }
+.mkrule:first-of-type { border-top: none; }
+.mkrule.is-worked, .mkrule.is-answered, .mkrule.is-seen { opacity: .62; }
+.mkrule.is-declined { opacity: .62; }
+.mkrule.is-orphaned { opacity: 1; background: rgba(163,61,46,.06); box-shadow: -6px 0 0 rgba(163,61,46,.25); padding-left: 6px; }
+.mkhead { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.mkhead b { font: 700 10px var(--sans); letter-spacing: .8px; text-transform: uppercase; color: var(--ink); }
+.pen-agent .mkhead b { color: #5f5f5f; }
+.mkwho { font: 11px var(--sans); color: var(--ink-soft); }
+.mkmoved { font: 10.5px var(--mono); color: var(--brass-deep); }
+.mkquote { margin: 6px 0; padding-left: 8px; border-left: 2px solid var(--paper-edge); font: italic 12.5px/1.45 var(--serif); color: var(--ink-soft); }
+.mkbody { font: 13.5px/1.5 var(--serif); color: var(--ink); white-space: pre-wrap; }
+.mklost, .mkleft, .mkgone { color: var(--red); }
+.mkanswer { margin-top: 6px; padding: 5px 8px; border-radius: 6px; background: rgba(29,106,95,.09); font: 12.5px/1.45 var(--serif); color: var(--accent-ink); }
+/* The human's own answer, kept verbatim and read from the append-only log rather than from `resolution`,
+   which the assistant's own closing note overwrites afterwards. It is the sentence the next turn builds on,
+   so it reads as a quotation from the margin — brass, not the green the desk's bookkeeping wears. */
+.mk-byhuman { background: rgba(127,100,35,.10); color: var(--ink); border-left: 2px solid var(--brass-deep); }
+.mkawait { margin-top: 5px; font: 11px/1.45 var(--sans); color: var(--brass-deep); }
+.mk-declined { background: rgba(163,61,46,.08); color: var(--red); }
+.mkacts { display: flex; gap: 6px; margin-top: 7px; align-items: center; }
+/* every action in a mark's row shares one size — a bigger "settle" beside "move it" reads as more
+   important action, when they are peers. The same was true of the pencil's ".mksettle", which
+   inherited the serif's 14.5px through the base button reset and stood a whole notch taller. */
+.mkacts button { font: 11px var(--sans); padding: 3px 8px; }
+.mkrule.asking { background: rgba(255,255,255,.5); }
+.mkrule textarea { width: 100%; margin-top: 7px; font: 13px/1.45 var(--serif); }
+.mkways { display: flex; gap: 5px; margin-top: 6px; }
+.mkways .ghost.on { border-color: var(--accent); color: var(--accent-ink); background: rgba(29,106,95,.1); font-weight: 700; }
+.mkgo { font: 700 11.5px var(--sans); padding: 4px 12px; border-radius: 7px; border: 1px solid var(--accent); background: var(--accent); color: #fff; }
+.msec .mkgood { color: var(--accent-ink); }
+.msub { color: var(--ink-soft); font-size: 12.5px; padding-left: 10px; }
+.qrow { display: flex; gap: 8px; align-items: baseline; }
+.qrow .mmark { flex: 0 0 auto; font: 11px var(--sans); padding: 2px 8px; border: 1px solid var(--paper-edge); border-radius: 999px; background: none; cursor: pointer; }
+.qrow .mmark:hover { border-color: var(--red); color: var(--red); }
+
+/* the pen popover: five kinds would be a menu; four pens and one sentence is a decision */
+.markpop {
+  position: fixed; z-index: 90; width: 320px;
+  background: var(--paper); color: var(--ink);
+  border: 1px solid var(--paper-edge); border-radius: 12px; box-shadow: var(--card-shadow);
+  padding: 10px;
+}
+.markpop .pens { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px; align-items: center; }
+.markpop .pens .mkquit { margin-left: auto; font: 600 12px var(--sans); line-height: 1; padding: 4px 7px; border-radius: 999px; border: 1px solid transparent; background: none; color: var(--ink-soft); cursor: pointer; }
+.markpop .pens .mkquit:hover { color: var(--ink); border-color: var(--paper-edge); background: var(--paper-2); }
+.penbtn { font: 600 11.5px var(--sans); padding: 4px 9px; border-radius: 999px; border: 1px solid var(--paper-edge); background: var(--paper-2); cursor: pointer; }
+.penbtn.on { border-color: var(--red); color: var(--red); background: rgba(163,61,46,.08); }
+.markpop textarea { width: 100%; font: 13.5px/1.45 var(--serif); }
+.markpop .mblurb { font: 11.5px/1.4 var(--sans); color: var(--ink-soft); margin: 6px 0 8px; }
+.markpop .padrow { display: flex; align-items: center; gap: 8px; }
+.markpop .merr { flex: 1; font: 11.5px var(--sans); color: var(--red); }
+.markpop .markgo { font: 700 12px var(--sans); padding: 5px 12px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+
+/* the pad's pencil clause — smaller than the summon button on purpose: it qualifies the ask.
+   Ink, not cream. This line used to read `color: #e9dcc0; opacity: .85` — a colour written for a dark bar,
+   which on the pad's cream measures 1.03–1.19:1: the words were invisible in both themes and only the brass
+   checkbox survived. Fixing it with var(--ink-soft) was not enough — that is 4.71:1 in the light theme and
+   3.88:1 in the dark one, because #pad never changes with the theme while --ink-soft does. Hence --pad-ink-soft. */
+/* The two opt-ins are one group, ruled off from the buttons: they are the terms of the summoning, not
+   actions in it, and grouping them is what keeps a row of six controls readable. */
+.padopts { display: flex; align-items: center; gap: 10px; padding-left: 10px; border-left: 1px solid var(--paper-edge); }
+.padopts.hidden { display: none; }
+.doubtctl { display: flex; align-items: center; gap: 5px; font: 12px var(--sans); color: var(--pad-ink-soft); cursor: pointer; white-space: nowrap; }
+.doubtctl:hover { color: var(--pad-ink); }
+.doubtctl input { accent-color: #d9b25f; }
+
+/* the out-tray — same furniture as the shelf's dialog, which is the house convention for a modal with a
+   list in it: the BODY carries the 18px inset and scrolls, the footer gets the same inset, and the rows
+   carry none. Padded rows are what made the hairlines run into the frame and the italic footer get
+   clipped at the bottom: a modal's `.modal` box has padding 0 by design and every dialog adds its own. */
+#trayBody { flex: 1; overflow: auto; padding: 6px 18px 12px; }
+#trayModal .padrow { padding: 10px 18px 14px; margin-top: 0; }
+.traydesk { margin-bottom: 16px; }
+.traydeskhead { display: flex; align-items: baseline; gap: 10px; margin: 0 0 6px; }
+.traydeskhead h4 { flex: 1; font: 700 10px var(--sans); letter-spacing: 1.2px; text-transform: uppercase; color: var(--brass-deep); margin: 0; }
+.trayrow { display: block; width: 100%; text-align: left; font: 13.5px/1.45 var(--serif); color: var(--ink); background: none; border: 0; border-top: 1px solid var(--paper-edge); padding: 9px 2px; cursor: pointer; }
+.trayrow:hover { background: var(--paper-2); }
+.trayhead { display: flex; align-items: baseline; gap: 10px; font: 12px/1.5 var(--sans); color: var(--ink-soft); letter-spacing: .02em; padding: 2px 2px 10px; border-bottom: 1px solid var(--rule); margin-bottom: 8px; }
+.trayhead > span { flex: 1; }
+/* "mark all read", at one desk and across every desk. It is a quieter thing than the rows it sits beside:
+   the button names its own count, and its own count is memos — a mark or a question is never swept by a
+   verb that says "read", so those rows keep standing where the button cannot reach them. */
+.trayclear { flex: none; font: 600 11px/1.2 var(--sans); letter-spacing: .02em; color: var(--ink-soft); background: none; border: 1px solid #b3a37c; border-radius: 8px; padding: 4px 9px; cursor: pointer; white-space: nowrap; }
+.trayclear:hover { background: var(--paper-2); color: var(--ink); border-color: var(--brass-deep); }
+.trayclear:disabled { opacity: .45; cursor: default; background: none; color: var(--ink-soft); border-color: #b3a37c; }
+.trayempty { font: 15px/1.6 var(--serif); color: var(--ink-soft); padding: 18px 2px; }
+#btnTray b { color: #ffd98a; }
+#btnTray.lit { background: rgba(217,178,95,.18); border-radius: 8px; }
+
+@media (max-width: 1100px) {
+  .sheetgrid { grid-template-columns: minmax(0,1fr); }
+  .sheetgrid > .margin { border-left: 0; border-top: 1px solid var(--paper-edge); }
+}
+
+/* ---- the setup sheet: four small steps, one decision each ----
+   This is the first thing a new person sees, so it is laid out like a form and not like the settings list:
+   one column, a label above each control, a footer with its own line for the hint. It shipped with UA
+   buttons, a 120px label column in a 420px modal and a 280px min-width select — so the select overflowed
+   its own card, the key input was 21px against the select's 40px, and the primary button wrapped onto two
+   lines. The card is 460px now and every control is the same height. */
+.modal.slim.setup { width: min(460px, 100%); padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.setup > header { flex: 0 0 auto; padding: 14px 20px; border-bottom: 1px dashed var(--paper-edge); }
+.setup #setupTitle { font: 700 15.5px var(--serif); letter-spacing: .1px; }
+.setup .setupdots { display: flex; gap: 6px; align-items: center; margin-right: 12px; }
+.setup .setupdots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.22; transition: opacity .15s ease; }
+.setup .setupdots i.on { opacity: 0.9; }
+
+.setup #setupBody { flex: 1 1 auto; padding: 16px 20px 16px; overflow-y: auto; min-height: 0; }
+.setup .setgroup { margin: 0; padding: 0; border-top: 0; }
+.setup .setpara { margin: 0 0 14px; line-height: 1.55; font: 13.5px/1.55 var(--serif); color: var(--ink); max-width: 62ch; }
+.setup .setpara:last-child { margin-bottom: 0; }
+.setup .setpara b { font-weight: 700; }
+
+/* a label sits above its control — two columns do not fit a 460px sheet without clipping something */
+.setup .setrow { display: block; margin: 0 0 14px; }
+.setup .setrow:last-child { margin-bottom: 2px; }
+.setup .setrow > label { display: block; margin: 0 0 6px; font: 700 10px var(--sans); letter-spacing: 1.3px; text-transform: uppercase; color: var(--ink-soft); }
+.setup .setrow > label.check { display: flex; flex: none; margin: 0; font: 400 13px var(--serif); letter-spacing: 0; text-transform: none; color: var(--ink); }
+.setup .setrow select,
+.setup .setrow input[type="password"],
+.setup .setrow input[type="text"] {
+  width: 100%; box-sizing: border-box; height: 36px; padding: 0 10px; border-radius: 8px;
+  border: 1px solid var(--paper-edge); background: #fffefa; color: var(--ink); font: 14px var(--serif);
+}
+.setup .setrow select { cursor: pointer; }
+.setup .setrow input::placeholder { color: var(--ink-soft); opacity: 1; }
+.setup button:focus-visible, .setup select:focus-visible, .setup input:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px;
+}
+.setup .rowact { display: flex; align-items: center; gap: 10px; margin: -4px 0 14px; flex-wrap: wrap; }
+.setup .rowact .tc-note { font: italic 11.5px/1.4 var(--serif); color: var(--ink-soft); }
+.setup .setrow .hint { display: block; margin: 0; font: italic 12px/1.45 var(--serif); color: var(--ink-soft); white-space: normal; }
+.setup #setupModelGroup { margin-top: 4px; padding-top: 14px; border-top: 1px dashed var(--paper-edge); }
+.setup .setsubline { margin: 8px 0 0; font: italic 11.5px/1.45 var(--serif); color: var(--ink-soft); }
+.setup .setsubline b { color: var(--ink); font-style: normal; }
+
+/* buttons: the same ink as the rest of the app, not the browser's */
+.setup button.ghost { background: none; border: 1px solid #b3a37c; border-radius: 8px; padding: 7px 13px; color: var(--ink-soft); font: 600 12px/1.2 var(--sans); min-height: 31px; transition: border-color .12s ease, color .12s ease; }
+.setup button.ghost:hover { color: var(--ink); border-color: var(--ink-soft); }
+.setup #setupNext {
+  font: 600 12.5px var(--sans); color: #fdf6e3; white-space: nowrap;
+  background: linear-gradient(#2a7a6c, #1d6a5f); border: 1px solid #14453e; border-radius: 8px; padding: 7px 15px; min-height: 31px;
+}
+.setup #setupNext b { font-weight: 600; }
+.setup #setupNext:hover:not(:disabled) { filter: brightness(1.08); }
+.setup #setupNext:disabled { opacity: .55; cursor: default; }
+
+/* the footer owns its hint: one line above the buttons, so nothing is truncated to an ellipsis */
+.setup .setupfoot { flex: 0 0 auto; padding: 11px 20px 16px; border-top: 1px dashed var(--paper-edge); background: rgba(255,255,255,.28); }
+.setup .setupfoot .hint { min-height: 15px; margin: 0 0 10px; font: italic 11.5px/1.4 var(--serif); color: var(--ink-soft); white-space: normal; }
+.setup .setupacts { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.setup .setupok { color: #3f8f5a; }
+.setup .setupbad { color: #b4453a; }
+.setup .setupmodel { margin-top: 2px; }
+@media (prefers-reduced-motion: reduce) { .setup .setupdots i, .setup button.ghost { transition: none; } }

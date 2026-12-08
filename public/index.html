@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DeskWork — arrange the desk, then send for the assistant</title>
+<link rel="stylesheet" href="/app.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23a8752c'/%3E%3Crect x='6' y='8' width='20' height='16' rx='2' fill='%23fdf8ea'/%3E%3Crect x='8' y='5' width='16' height='14' rx='2' fill='%23fffdf4' transform='rotate(-4 16 12)'/%3E%3C/svg%3E" />
+<link rel="manifest" href="/app.webmanifest" />
+<link rel="apple-touch-icon" href="/icons/icon-192.png" />
+</head>
+<body>
+<div id="app">
+
+  <header id="topbar">
+    <div id="brand"><span class="mark">▦</span>&nbsp;DeskWork</div>
+    <div id="wsWrap">
+      <button id="wsChip" title="Switch desks"><span id="wsName">…</span><small id="wsCount" class="hidden"></small><i>▾</i></button>
+      <div id="wsMenu" class="hidden"></div>
+    </div>
+    <button id="btnReveal" class="ghost" title="Open this desk's folder in Finder">📂 desk folder</button>
+    <div class="spacer"></div>
+    <div id="agentPill" class="pill off" title="Assistant status"><b class="dot"></b><span id="pillText">not at the desk</span></div>
+    <button id="btnTidy" class="ghost" title="Pick sheets and take them off the desk — or press Delete on a sheet">🧹 tidy</button>
+    <button id="btnShelf" class="ghost" title="Sheets you took off the desk — put them back, or empty the shelf for good"><span id="shelfIcon" aria-hidden="true"></span> shelf <b id="shelfN"></b></button>
+    <button id="btnArchive" class="ghost" title="Archive this desk's work — pack everything into the desk's archive folder and start a fresh session. Folder references stay on the desk."><span aria-hidden="true">🗃</span> archive <b id="archN"></b></button>
+    <button id="btnTray" class="ghost" title="The out-tray — on every desk, what is waiting on you: marks you made, answers the assistant is holding, memos you have not read"><span aria-hidden="true">🖊</span> out-tray <b id="trayN"></b></button>
+    <button id="btnTrace" class="ghost" title="Activity trace (technical)">Trace</button>
+    <button id="btnChat" class="ghost" aria-expanded="false" title="Side chat — ask or research something without summoning the assistant. It seats nobody and leaves nothing on the desk. This button opens the panel and folds it away again; folding it away never loses the conversation."><b class="chatdot"></b>💬 chat</button>
+    <button id="btnGear" class="ghost" title="Settings — model &amp; reasoning effort">⚙</button>
+    <button id="btnTheme" class="ghost" title="Switch lamp">☾</button>
+  </header>
+
+  <!-- the one sentence that asks: shown only while the browser has never been asked, and at most
+       twice per browser. A click sits behind the prompt, which is what keeps Chrome's quiet
+       auto-block off DeskWork's back. -->
+  <div id="notifyPrimer" class="hidden">
+    <span>DeskWork can knock when a desk needs you and you are looking somewhere else. Nothing leaves this machine — the browser asks once.</span>
+    <div class="spacer"></div>
+    <button id="primerNo" class="ghost">not now</button>
+    <button id="primerYes">let DeskWork knock</button>
+  </div>
+
+  <nav id="rail">
+    <div id="railBtns">
+      <!-- File / Folder / Image live under one '+' button: click it, then pick what to add.
+           Spec, Note and Voice note stay as plain one-click tabs. -->
+      <div id="addWrap">
+        <button id="btnAdd" class="tabbtn" aria-haspopup="menu" aria-expanded="false" title="Add a file, folder or image to the desk"><b>📎</b><span>+</span></button>
+        <div id="addMenu" class="hidden" role="menu">
+          <button class="additem" role="menuitem" data-add="file"><b>📎</b><span>File</span></button>
+          <button class="additem" role="menuitem" data-add="folder"><b>🗂</b><span>Folder</span></button>
+          <button class="additem" role="menuitem" data-add="image"><b>🖼️</b><span>Image</span></button>
+        </div>
+      </div>
+      <button class="tabbtn" data-add="spec"><b>📐</b><span>Spec</span></button>
+      <button class="tabbtn" data-add="note"><b>✏️</b><span>Note</span></button>
+      <button class="tabbtn voice" data-add="voice"><b>🎙️</b><span>Voice note</span></button>
+    </div>
+    <span class="railhint">…or just drop things on the desk. Nothing sends itself — Enter only adds a line.</span>
+  </nav>
+
+  <main id="desk">
+    <div id="bulkbar" class="hidden">
+      <b id="bulkN">tap sheets to pick them</b>
+      <button id="bulkAll" class="bulk ghost">pick everything</button>
+      <button id="bulkDesk" class="bulk ghost" title="take every sheet and turn memo to the shelf, and clear what the assistant remembers of this desk — the papers come back with the toast, the memory doesn't">clear the whole desk…</button>
+      <div class="spacer"></div>
+      <span class="bhint">taken sheets go to the shelf — “clear the whole desk” also clears the assistant's memory of it</span>
+      <button id="bulkTake"><b>take off the desk</b></button>
+      <button id="bulkDone" class="bulk ghost">done</button>
+    </div>
+    <!-- the team at work: a sticky banner on the desk itself, so the human sees — without opening the
+         trace drawer — which subagents are running right now, and can open any one's trace from here.
+         Shown only while this desk has a team on and at least one subagent is running. -->
+    <div id="teamBar" class="hidden" aria-live="polite"></div>
+    <div id="stacks"></div>
+
+    <aside id="clipboard">
+      <div class="clipbar"></div>
+      <h3>the clipboard</h3>
+      <div id="planStatus">Nothing pinned yet. When the assistant starts it posts its plan here.</div>
+      <ol id="planList"></ol>
+    </aside>
+
+    <section id="agentzone">
+      <div id="avatar" class="off" title="Show / hide the assistant's reply">
+        <svg class="ico machines" viewBox="0 0 43.93 41.37" aria-hidden="true">
+          <g transform="translate(16.60 24.77)"><g class="gear g1"><path class="wheel" d="M2.36,-9.46L2.54,-9.41L6.28,-14.28L10.09,-11.90L7.35,-6.41L7.59,-6.13L13.47,-7.87L15.15,-3.70L9.71,-0.86L9.74,-0.50L15.52,1.55L14.44,5.91L8.36,5.01L8.17,5.32L11.64,10.38L8.20,13.27L3.82,8.97L3.48,9.11L3.32,15.24L-1.16,15.56L-2.18,9.50L-2.54,9.41L-6.28,14.28L-10.09,11.90L-7.35,6.41L-7.59,6.13L-13.47,7.87L-15.15,3.70L-9.71,0.86L-9.74,0.50L-15.52,-1.55L-14.44,-5.91L-8.36,-5.01L-8.17,-5.32L-11.64,-10.38L-8.20,-13.27L-3.82,-8.97L-3.48,-9.11L-3.32,-15.24L1.16,-15.56L2.18,-9.50ZM3.3,0C3.3,1.82 1.82,3.3 0,3.3C-1.82,3.3 -3.3,1.82 -3.3,0C-3.3,-1.82 -1.82,-3.3 0,-3.3C1.82,-3.3 3.3,-1.82 3.3,0Z"/></g></g>
+          <g transform="translate(32.53 11.40)"><g class="gear g2"><path class="wheel" d="M-1.56,4.28L-1.69,4.22L-6.14,8.39L-9.33,4.59L-4.45,0.93L-4.50,0.65L-10.34,-1.12L-8.64,-5.79L-3.03,-3.39L-2.81,-3.58L-4.20,-9.52L0.69,-10.38L1.42,-4.32L1.69,-4.22L6.14,-8.39L9.33,-4.59L4.45,-0.93L4.50,-0.65L10.34,1.12L8.64,5.79L3.03,3.39L2.81,3.58L4.20,9.52L-0.69,10.38L-1.42,4.32ZM1.8,0C1.8,0.99 0.99,1.8 0,1.8C-0.99,1.8 -1.8,0.99 -1.8,0C-1.8,-0.99 -0.99,-1.8 0,-1.8C0.99,-1.8 1.8,-0.99 1.8,0Z"/></g></g>
+        </svg>
+        <svg class="ico coffee" viewBox="0 0 28 28" aria-hidden="true">
+          <path class="wisp w1" d="M10.2 8.9q-1.5-1.2 0-2.4t0-2.4"/>
+          <path class="wisp w2" d="M13.8 8.9q-1.5-1.2 0-2.4t0-2.4"/>
+          <path class="cup" d="M5.4 11.4h11.4v3.8a4.8 4.8 0 0 1-4.8 4.8h-1.8a4.8 4.8 0 0 1-4.8-4.8z"/>
+          <path class="cup" d="M16.8 12.6h1.6a2.5 2.5 0 0 1 0 5.1h-1.3"/>
+          <path class="cup" d="M4.4 22.6h14.4"/>
+        </svg>
+        <em class="ring"></em>
+      </div>
+      <div id="agentLine">The assistant is off duty. Arrange the desk, then press summon.</div>
+      <div id="bubble" class="hidden"></div>
+    </section>
+
+    <div id="questions"></div>
+
+    <form id="pad" autocomplete="off">
+      <div id="padBody">
+        <textarea id="padText" rows="2" placeholder="Anything the assistant should know before it starts… (optional). Enter makes a new line — nothing is sent until you press the button."></textarea>
+      </div>
+      <div class="padrow">
+        <button id="padMic" type="button" aria-label="dictate a correction" aria-pressed="false" title="dictate a correction">🎙</button>
+        <!-- the prompt library, at the box it serves: ☆ keeps the words already typed, 📚 (once
+             something is kept) lists them. The star only takes the pointer when there is a prompt in
+             the box worth keeping; the book only appears once the library is not empty. -->
+        <button id="padSave" type="button" class="libbtn libgate" aria-label="save this prompt to the prompt library" title="Keep the prompt in this box in the prompt library — the same task then starts one click from here" tabindex="-1" disabled>☆</button>
+        <button id="padLib" type="button" class="libbtn hidden" aria-haspopup="dialog" aria-expanded="false" title="The prompt library — prompts you kept, one click from this box">📚<b id="padLibN" class="libn"></b></button>
+        <button id="btnPadFire" type="button" aria-label="fire this assistant" title="🔥 Fire this assistant: destroy its papers, its turn memos and the shelf for good, and make it forget this desk. Your own sheets stay. It always asks first.">🔥</button>
+        <span class="hint" id="padHint">⌘↵ / Ctrl↵ to summon</span>
+        <span id="padDot" class="paddot hidden" title="unsent text in the note box"></span>
+        <!-- Marginalia: the pencil is opt-in. Tick it and this summoning asks the assistant to write a
+             pencil mark beside every claim in its papers that it assumed, guessed or could not check.
+             Unticked, the margin is yours alone. It starts from what this desk's Settings say. -->
+        <!-- The two opt-ins sit together and apart from the buttons: they are not actions, they are the
+             terms of the summoning — what this one ask does to the paper and to the turn. -->
+        <span class="padopts">
+          <label id="padDoubts" class="doubtctl" title="This summoning only: ask the assistant to pencil a mark in the margin of its papers beside every claim it assumed, guessed or could not check. It answers to what this desk's Settings say, and the memo reports whether it wrote any.">
+            <input type="checkbox" id="padMarkDoubts" /> <span>mark your doubts</span>
+          </label>
+          <!-- The second opt-in, and the one that holds the turn: with this ticked the assistant puts the
+               assumptions it is about to build on in front of you, waits for your verdict on each, and
+               carries on only once you have answered. Off unless this desk (or Settings) says otherwise. -->
+          <label id="padReview" class="doubtctl" title="This summoning only: before it starts building, the assistant shows you every assumption it is about to depend on. You confirm or correct each one — your notes become instructions — and it carries on. It asks again if new assumptions turn up.">
+            <input type="checkbox" id="padReviewAssumptions" /> <span>check assumptions</span>
+          </label>
+        </span>
+        <div class="spacer"></div>
+        <button id="btnAbort" type="button" class="ghost hidden">step back</button>
+        <button id="btnSummon" type="submit"><b>Summon the assistant</b></button>
+      </div>
+    </form>
+
+    <div id="drophint"><span>Place it on the desk</span></div>
+  </main>
+
+  <section id="drawer" class="hidden">
+    <div id="drawerHead">
+      <b>Activity trace</b>
+      <div id="chips">
+        <button class="chip on" data-f="all">all</button>
+        <button class="chip" data-f="text">words</button>
+        <button class="chip" data-f="tool">tools</button>
+        <button class="chip" data-f="think">thinking</button>
+      </div>
+      <div class="spacer"></div>
+      <!-- the way back down: only shown when the human scrolled up and ink has arrived since -->
+      <button id="btnTraceBottom" class="ghost hidden" title="jump to the newest line" aria-live="polite">↓ new</button>
+      <button id="btnTracePrune" class="ghost" title="Slim the assistant's context: every tool call result older than the 7 most recent is cut from what it sees. The conversation itself stays — gentler than clearing traces.">✂️ prune tool calls</button>
+      <button id="btnTraceClear" class="ghost danger" title="Wipe this desk&#39;s traces: the assistant forgets the conversation, this log empties and the clipboard comes off. The next summoning starts with fresh context. Sheets, findings and memos stay where they are.">🧽 clear traces</button>
+      <button id="btnTraceFire" class="ghost danger" title="Fire this assistant: destroy its papers, its turn memos and the shelf for good, and make it forget this desk. Your own sheets stay.">🔥 fire</button>
+      <button id="btnDrawerClose" class="ghost">close</button>
+    </div>
+    <!-- the team strip: who is working, who finished, and what they last said. Only shown when this
+         desk has a team on; clicking a run opens its trace tail. -->
+    <div id="teamStrip" class="hidden"></div>
+    <div id="trace" tabindex="0" aria-label="activity trace"></div>
+  </section>
+
+  <!-- the side chat: its own pi session, its own history, and the only place any of it shows up.
+       It is not the desk assistant talking — nothing here seats anyone or lands a sheet. -->
+  <section id="chatpanel" class="hidden" aria-label="side chat">
+    <!-- the panel's left edge is the resize handle: drag it, double-click it to let go again.
+         It is in the tab order because a width you can only reach with a mouse is not a width. -->
+    <div id="chatGrip" role="separator" aria-orientation="vertical" aria-label="side chat width" tabindex="0"
+         title="Drag to change this panel's width · double-click puts it back at its default"></div>
+    <div id="chatHead">
+      <b>💬 side chat</b>
+      <span id="chatState" class="pill off"><b class="dot"></b><span id="chatStateText">not seated</span></span>
+      <div class="spacer"></div>
+      <button id="btnChatStop" class="ghost hidden">stop</button>
+      <button id="btnChatBottom" class="ghost hidden" title="jump to the newest message" aria-live="polite">↓ new</button>
+      <button id="btnChatClear" class="ghost danger" title="Empty this desk's side chat: the log is erased and the assistant forgets the conversation too.">🗑 clear</button>
+      <button id="btnChatCollapse" class="ghost collapse" title="Fold this panel away. Nothing is lost and nothing is forgotten — the conversation waits right here, and the 💬 chat button in the bar (or Escape) brings it back.">⇥ collapse</button>
+    </div>
+    <div id="chatLog" tabindex="0" aria-live="polite"></div>
+    <div id="chatAsks"></div>
+    <form id="chatForm" autocomplete="off">
+      <textarea id="chatText" rows="2" placeholder="Ask something, or ask it to go look something up… (Enter sends, ⇧Enter makes a line)"></textarea>
+      <div class="padrow">
+        <span class="hint">a side chat leaves nothing on the desk</span>
+        <div class="spacer"></div>
+        <!-- the same library the note box has, inserting into this box instead -->
+        <button id="chatSave" type="button" class="libbtn libgate" aria-label="save this prompt to the prompt library" title="Keep this in the prompt library — the same question then starts one click from here" tabindex="-1" disabled>☆</button>
+        <button id="chatLib" type="button" class="libbtn hidden" aria-haspopup="dialog" aria-expanded="false" title="The prompt library — prompts you kept, one click from this box">📚<b id="chatLibN" class="libn"></b></button>
+        <button id="chatSend"><b>send</b></button>
+      </div>
+    </form>
+  </section>
+</div>
+
+<!-- item viewer -->
+<div class="scrim hidden" id="viewerScrim">
+  <div class="modal wide" id="viewerModal" role="dialog" aria-modal="true" aria-label="sheet viewer">
+    <header><div id="viewerTitle">sheet</div>
+      <!-- the pile you came from: ◂ ▸ step through the papers this one was lifted out of, and the
+           counter between them is the index of the whole run. ← and → do the same on the keyboard. -->
+      <div id="viewerNav" class="vnav hidden" role="group" aria-label="the pile this paper came from">
+        <button id="viewerPrev" class="ghost vnav-b" type="button" title="the paper above this one in the pile (←)">&#9666;</button>
+        <button id="viewerPos" class="ghost vnav-pos" type="button" aria-haspopup="true" aria-expanded="false" title="the index of this pile"><b class="vp-n">1</b><span class="vp-sep">/</span><b class="vp-total">1</b><span class="vp-where"></span></button>
+        <button id="viewerNext" class="ghost vnav-b" type="button" title="the paper below this one in the pile (→)">&#9656;</button>
+      </div>
+      <div class="spacer"></div>
+      <button id="viewerMargin" class="ghost hidden" aria-pressed="true" title="fold the marginalia away — open it again with the same button">margin</button>
+      <button id="viewerDel" class="ghost danger" title="Take this sheet off the desk (Delete)">take off the desk</button>
+      <button id="viewerEdit" class="hidden">edit</button>
+      <button id="viewerOpen" class="ghost hidden" title="open with the default app for this file type">open</button>
+      <button id="viewerTerm" class="ghost hidden" title="open a terminal at this folder">&gt;_ terminal</button>
+      <button id="viewerDiff" class="ghost hidden" title="what has changed in this folder since the last commit">Δ</button>
+      <button id="viewerClose" class="ghost">close</button></header>
+    <div id="viewerBody"></div>
+  </div>
+</div>
+
+<!-- what changed in a linked folder: what git already knew, plus the three buttons that act on it -->
+<div class="scrim hidden" id="diffScrim">
+  <div class="modal diff" id="diffModal" role="dialog" aria-labelledby="diffTitle">
+    <header>
+      <div id="diffTitle">Δ</div>
+      <span id="diffSub" class="dsub"></span>
+      <div class="spacer"></div>
+      <button id="diffWs" class="ghost" aria-pressed="false" title="re-run this diff ignoring whitespace — for a repo whose formatter reformatted half of it">ignore whitespace</button>
+      <button id="diffWrap" class="ghost" aria-pressed="false" title="wrap long lines instead of scrolling sideways">wrap</button>
+      <button id="diffCopy" class="ghost" title="copy this file's diff, exactly as git wrote it">copy</button>
+      <button id="diffAgain" class="ghost" title="ask the repo again, ignoring what is cached">look again</button>
+      <button id="diffClose" class="ghost">close</button>
+    </header>
+    <div id="diffNote" class="hidden"></div>
+    <div id="diffGrid">
+      <nav id="diffList" aria-label="changed files"></nav>
+      <div id="diffPane" tabindex="0" aria-live="polite"></div>
+    </div>
+    <!-- staging, committing, pushing. Hidden until the folder turns out to be a repo. Staging is one
+         click and reversible; a commit is one click and local; a push asks once more, out loud, and
+         names the branch it means before anything leaves the machine. -->
+    <footer id="commitBar" class="hidden" aria-label="staging and committing">
+      <div id="pushAsk" class="hidden" role="group" aria-live="polite"></div>
+      <textarea id="commitMsg" rows="3" placeholder="what this commit is for — ⌘↵ commits what is staged" aria-label="commit message"></textarea>
+      <div id="commitNote" class="hidden" aria-live="polite"></div>
+      <div id="commitRow">
+        <span id="commitTally" class="dsub"></span>
+        <div class="spacer"></div>
+        <button id="stageAll" class="ghost" title="stage every changed file in this folder">stage all</button>
+        <button id="unstageAll" class="ghost" title="take every staged file back out — nothing on disk changes">unstage all</button>
+        <button id="pushBtn" class="ghost"></button>
+        <button id="commitBtn"></button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<!-- the out-tray: what every desk is waiting on. Oldest first — what has waited longest is what you most nearly missed. -->
+<div class="scrim hidden" id="trayScrim">
+  <div class="modal" id="trayModal" role="dialog" aria-modal="true" aria-label="the tray">
+    <header><div>the out-tray — waiting on you</div><div class="spacer"></div>
+      <button id="trayClose" class="ghost">close</button></header>
+    <div id="trayBody"></div>
+    <div class="padrow"><span class="hint">a mark is a sentence you wrote on the paper; clearing it is the only way to settle it</span></div>
+  </div>
+</div>
+
+<!-- markdown editor -->
+<div class="scrim hidden" id="editorScrim">
+  <div class="modal wide" id="editorModal" role="dialog" aria-modal="true" aria-label="write a sheet">
+    <header>
+      <input id="edTitle" placeholder="title of the sheet" />
+      <select id="edTemplate" class="hidden"></select>
+      <div class="spacer"></div>
+      <button id="edSave"><b>Save to desk</b></button>
+      <button id="edClose" class="ghost">cancel</button>
+    </header>
+    <div id="editorGrid">
+      <textarea id="edBody" placeholder="# start writing…"></textarea>
+      <div id="edPreview" class="md"></div>
+    </div>
+  </div>
+</div>
+
+<!-- voice note -->
+<div class="scrim hidden" id="voiceScrim">
+  <div class="modal" id="voiceModal" role="dialog" aria-modal="true" aria-label="dictation">
+    <header><div>Dictate a voice note</div><div class="spacer"></div><button id="voiceClose" class="ghost">close</button></header>
+    <div id="voiceBody">
+      <div id="voiceStage"><button id="voiceBtn" title="start / stop dictation">🎙️</button>
+        <div id="voiceTimer">0:00</div><div id="voiceState">tap the microphone and speak</div></div>
+      <div id="voiceDev"><span class="dv-lab">microphone</span>
+        <select id="voiceInput" title="which input to dictate into"></select>
+        <button id="voiceCheck" class="ghost" title="listen to this input for a moment and show whether it is alive">check</button>
+        <span id="voiceLevel"></span></div>
+      <div id="voiceAsr"><span class="dv-lab">local model</span>
+        <span id="voiceAsrState">…</span>
+        <button id="voiceAsrBtn" class="ghost hidden" title="installs whisper.cpp on this machine">install whisper</button>
+        <button id="voiceAsrUse" class="ghost hidden" title="skip this browser's engine and transcribe on this machine">dictate with it</button></div>
+      <textarea id="voiceText" rows="7" placeholder="The transcript appears here as you speak — you can fix it up before saving."></textarea>
+      <div id="voiceDiag" class="hidden"></div>
+      <div id="voiceLogBox" class="hidden">
+        <div class="vl-bar"><span class="dv-lab">what the engine reported</span>
+          <button id="voiceLogCopy" class="ghost" title="copy this dictation session — paste it to the assistant">copy log</button>
+          <button id="voiceLogAll" class="ghost" title="copy every dictation session still held in this browser">copy all</button>
+          <button id="voiceLogToggle" class="ghost">hide log</button>
+          <span id="voiceLogSaved"></span></div>
+        <pre id="voiceLog" spellcheck="false"></pre>
+      </div>
+      <div class="padrow"><span class="hint" id="voiceHint">🎙️ dictates with this browser's own engine. Typing in this box files the same way.</span><div class="spacer"></div>
+      <button id="voiceSave"><b>Save to desk</b></button></div>
+    </div>
+  </div>
+</div>
+
+<!-- the shelf -->
+<div class="scrim hidden" id="shelfScrim">
+  <div class="modal" id="shelfModal" role="dialog" aria-modal="true" aria-labelledby="shelfTitle">
+    <header><div id="shelfTitle">the shelf — off the desk, not gone</div><div class="spacer"></div>
+      <button id="shelfBack">put it all back</button>
+      <button id="shelfClose" class="ghost">close</button></header>
+    <div id="shelfBody"></div>
+    <div class="padrow"><span class="hint">Sheets wait here until you empty the shelf. Only then are they destroyed.</span><div class="spacer"></div>
+      <button id="shelfEmpty"><b>empty the shelf for good</b></button></div>
+  </div>
+</div>
+
+<!-- the archive: this desk's work, packed away and returnable -->
+<div class="scrim hidden" id="archiveScrim">
+  <div class="modal" id="archiveModal" role="dialog" aria-modal="true" aria-labelledby="archiveTitle">
+    <header><div id="archiveTitle">archive — work packed away on this desk</div><div class="spacer"></div>
+      <button id="btnArchiveNow" title="Pack everything on this desk — sheets, papers, memos, the assistant's memory — into one file in the desk's archive folder, then clear the desk for a fresh session. Folder references stay on the desk."><b>Archive the current work…</b></button>
+      <button id="archiveClose" class="ghost">close</button></header>
+    <div id="archiveBody"></div>
+    <div class="padrow"><span class="hint">Archiving packs the desk's whole session into one file and clears the desk — folder references stay. Returning to a session puts this desk back exactly as it was packed.</span></div>
+  </div>
+</div>
+
+<!-- the setup sheet: first run, and reachable again from Settings -->
+<div class="scrim hidden" id="setupScrim">
+  <div class="modal slim setup" id="setupModal" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
+    <header><div id="setupTitle">welcome</div><div class="spacer"></div>
+      <div class="setupdots" id="setupDots"></div>
+      <button id="setupClose" class="ghost">later</button></header>
+    <div id="setupBody"></div>
+    <div class="setupfoot">
+      <div class="hint" id="setupHint" aria-live="polite"></div>
+      <div class="setupacts">
+        <button id="setupBack" class="ghost">back</button>
+        <button id="setupNext"><b>continue</b></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- settings -->
+<div class="scrim hidden" id="settingsScrim">
+  <div class="modal slim" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <header><div id="settingsTitle">Settings</div><div class="spacer"></div><button id="settingsClose" class="ghost">close</button></header>
+
+    <div class="setgroup">
+      <div class="sethead">Global <span class="setsub">the default every desk sits down with — change it once, it lands on every desk that has not picked its own</span></div>
+      <div class="setrow"><label for="setGModel">Model</label><select id="setGModel"></select></div>
+      <div class="setrow"><label for="setGThinking">Reasoning effort</label><select id="setGThinking"></select></div>
+      <div class="setrow"><label for="setGMarkDoubts">Mark your doubts</label>
+        <label class="check"><input type="checkbox" id="setGMarkDoubts" /> by default, ask the assistant to pencil its own doubts in the margin of the papers it writes</label>
+      </div>
+      <div class="setrow"><label for="setGReviewAssumptions">Check the assumptions</label>
+        <label class="check"><input type="checkbox" id="setGReviewAssumptions" /> by default, have the assistant show you what it is about to assume — and wait for your verdict — before it starts the work</label>
+      </div>
+    </div>
+
+    <div class="setgroup">
+      <div class="sethead">This desk — <b id="settingsDesk">untitled</b> <span class="setsub">its own model &amp; effort, or leave it on the global default</span></div>
+      <div class="setrow"><label for="setModel">Model</label><select id="setModel"></select></div>
+      <div class="setsubline" id="setModelFrom"></div>
+      <div class="setrow"><label for="setThinking">Reasoning effort</label><select id="setThinking"></select></div>
+      <div class="setsubline" id="setThinkingFrom"></div>
+      <div class="setrow"><label for="setMarkDoubts">Mark your doubts</label>
+        <select id="setMarkDoubts">
+          <option value="">same as global</option>
+          <option value="1">on — the pencil is asked for every summoning here</option>
+          <option value="0">off — never, whatever the global default says</option>
+        </select>
+      </div>
+      <div class="setsubline" id="setMarkDoubtsFrom"></div>
+      <div class="setrow"><label for="setReviewAssumptions">Check the assumptions</label>
+        <select id="setReviewAssumptions">
+          <option value="">same as global</option>
+          <option value="1">on — the review is asked for every summoning here</option>
+          <option value="0">off — never, whatever the global default says</option>
+        </select>
+      </div>
+      <div class="setsubline" id="setReviewAssumptionsFrom"></div>
+      <!-- The Team toggle IS the opt-in: there is no global default to inherit, and a desk that never
+           turned it on seats its assistant with no team tools and no mention of teams at all. Saving is
+           immediate (it has consequences — turning it off stands the desk's subagents down), so it is
+           its own switch rather than a field the Save button carries. -->
+      <div class="setrow"><label for="setTeamEnabled">Team</label>
+        <label class="check"><input type="checkbox" id="setTeamEnabled" /> put a team of subagents at this desk's disposal — the assistant may employ them as it sees fit</label>
+      </div>
+      <div class="setrow"><label for="setTeamId">Team</label><select id="setTeamId"></select></div>
+      <div class="setsubline" id="setTeamFrom"></div>
+    </div>
+
+    <div class="setgroup" id="teamsGroup">
+      <div class="sethead">Teams
+        <span class="setsub">the library of subagent teams every desk can draw from. Define a team here by hand, or summon the assistant and let it interview you through one — then switch it on for a desk above.</span>
+      </div>
+      <div id="teamLibList"><div class="tc-note">loading the library…</div></div>
+      <div class="tc-foot"><button id="teamNew" class="ghost">new team</button><span class="tc-note" id="teamLibNote"></span></div>
+    </div>
+
+    <div class="setgroup">
+      <div class="sethead">This browser <span class="setsub">knocks are this browser's to want and the browser's to allow — the two are kept apart here on purpose, and nothing on this page says a banner arrived unless one was posted</span></div>
+      <div class="setrow"><label for="setNotify">Notifications</label>
+        <label class="check"><input type="checkbox" id="setNotify" /> knock when a desk needs an answer, or a note to read</label>
+      </div>
+      <div class="setrow"><label for="setNotifyPrivate">Hide the words</label>
+        <label class="check"><input type="checkbox" id="setNotifyPrivate" /> knock without repeating what the desk said — macOS shows notification text on the lock screen</label>
+      </div>
+      <div class="hint" id="notifyHint"></div>
+      <div class="knockrow">
+        <button id="setNotifyKnock"><b>Knock now</b></button>
+        <button id="setNotifySystem" class="ghost">copy the System Settings jump</button>
+        <span class="knockout" id="notifyKnock"></span>
+      </div>
+      <div class="hint">To keep hearing from the desks: install DeskWork as an app (Chrome's address-bar install button) and add it to System Settings › General › Login Items, or pin the DeskWork tab — an unpinned tab can be discarded and a discarded tab hears nothing until you return. A DeskWork window left open is the only listener that keeps working while you are away.</div>
+      <div class="setsubline" style="margin-left:0">the last knocks this server tried to send you</div>
+      <div id="notifyLog" class="notifylog"></div>
+    </div>
+
+    <div class="setgroup" id="computerUseGroup">
+      <div class="sethead">Computer Use
+        <span class="setsub">whether an assistant may drive the real apps on this machine at all. The driver works on one chosen window in the background — it does not take your cursor or your focus — and the two macOS permissions behind it (Accessibility, Screen Recording) stay yours to grant to Cua Driver in System Settings.</span>
+      </div>
+      <div class="setrow"><label for="setComputerUse">Computer Use</label>
+        <label class="check"><input type="checkbox" id="setComputerUse" /> let the assistant open apps and click, type and screenshot on this machine</label>
+      </div>
+      <div class="hint" id="computerUseHint"></div>
+    </div>
+
+    <div class="setgroup" id="toolchainGroup">
+      <div class="sethead">Toolchains on this machine
+        <span class="setsub">separate programs DeskWork can use but does not ship. Nothing is installed until you ask — except a toolchain whose own switch is on, which sets itself up; what a button will run is shown on it, and every command lands in the server terminal.</span>
+      </div>
+      <div id="toolchainRows"><div class="tc-note">checking what is installed…</div></div>
+      <div class="tc-foot"><button id="toolchainRefresh" class="ghost">check again</button>
+        <span class="tc-note" id="toolchainNote"></span></div>
+    </div>
+
+    <div class="setgroup" id="diagnosticsGroup">
+      <div class="sethead">Diagnostics
+        <span class="setsub">versions and what is installed — no papers, no keys, no file paths. Copy it into a bug report.</span>
+      </div>
+      <div class="setrow"><label>This machine</label>
+        <button id="btnDiagnostics" class="ghost">copy diagnostics</button></div>
+      <div class="setrow"><label>Assistant runtime</label>
+        <button id="btnRepairAssistant" class="ghost">re-fetch the assistant</button></div>
+      <div class="setrow"><label>First-run setup</label>
+        <button id="btnSetupOpen" class="ghost">open the setup sheet</button></div>
+      <div class="setsubline" id="diagnosticsNote" aria-live="polite"></div>
+    </div>
+
+    <div class="hint">A desk that picks its own model or effort keeps it, whatever the global setting does. Both layers take effect the next time the assistant sits down — a seated assistant keeps their current model until you swap them (offered after saving). Notifications are a browser permission: they arrive wherever DeskWork is open, and clicking one jumps to that desk. Toolchains are the machine's own: whisper.cpp and dev-browser wait until someone asks, and Cua Driver sets itself up only while Computer Use above is switched on — and does nothing at all while it is off. Computer Use is machine-wide, not per desk: the driver, its daemon and its permissions belong to this machine, so the switch does too.</div>
+    <div class="padrow"><div class="spacer"></div><button id="settingsSave"><b>Save</b></button></div>
+  </div>
+</div>
+
+<!-- the team editor: one team, its roles, and each role's prompt. Opened from the Teams library in
+     Settings. Roles are edited whole-team — saving replaces the team with the same id. -->
+<div class="scrim hidden" id="teamEditorScrim">
+  <div class="modal" id="teamEditorModal" role="dialog" aria-modal="true" aria-labelledby="teamEditorTitle">
+    <header><div id="teamEditorTitle">New team</div><div class="spacer"></div><button id="teamEditorClose" class="ghost">close</button></header>
+    <div class="setrow"><label for="teamEdName">Name</label><input id="teamEdName" type="text" placeholder="Engineering Squad" /></div>
+    <div class="setrow"><label for="teamEdId">Id</label><input id="teamEdId" type="text" placeholder="engineering-squad" autocomplete="off" /></div>
+    <div class="setrow"><label for="teamEdDesc">Description</label><input id="teamEdDesc" type="text" placeholder="one sentence on what this team is for" /></div>
+    <div class="sethead" style="margin-top:10px">Roles <span class="setsub">each role is a subagent Waka can employ: what it owns, and the prompt that shapes it</span></div>
+    <div id="teamEdRoles"></div>
+    <div class="tc-foot"><button id="teamEdAddRole" class="ghost">add role</button></div>
+    <div class="padrow"><div class="spacer"></div><button id="teamEdDelete" class="ghost danger hidden">delete team</button><button id="teamEdSave"><b>Save team</b></button></div>
+  </div>
+</div>
+
+<!-- generic prompt / confirm -->
+<div class="scrim hidden" id="askScrim">
+  <div class="modal slim" id="askModal" role="dialog" aria-modal="true" aria-label="the desk is asking">
+    <div id="askText"></div>
+    <input id="askInput" class="hidden" />
+    <div class="padrow"><div class="spacer"></div>
+      <button id="askCancel" class="ghost">cancel</button>
+      <button id="askOk"><b>ok</b></button></div>
+  </div>
+</div>
+
+<!-- the assumption review. A modal, not a rail card: the turn is held until it is answered, and this
+     is the one dialog DeskWork puts in front of the human without being asked for it. It is anchored
+     to a review the assistant opened (or the human reopened from the out-tray), and it is closed by
+     answering it — everything else is a deliberate "not now". -->
+<div class="scrim hidden" id="reviewScrim">
+  <div class="modal review" id="reviewModal" role="dialog" aria-modal="true" aria-labelledby="reviewTitle">
+    <header>
+      <div class="revhead">
+        <span class="rstamp">before it starts</span>
+        <div id="reviewTitle">check the assistant's assumptions</div>
+        <div id="reviewSub" class="revsub"></div>
+      </div>
+      <div class="spacer"></div>
+      <button id="reviewClose" class="ghost" title="set the review aside and let the assistant go ahead on its assumptions as written">✕ not now</button>
+    </header>
+    <div id="reviewBody" class="revbody"></div>
+    <footer id="reviewFoot" class="revfoot">
+      <span id="reviewTally" class="revtally"></span>
+      <div class="spacer"></div>
+      <button id="reviewAllRight" class="ghost" type="button" title="mark every assumption right — then send, or edit the ones that are not">all right</button>
+      <button id="reviewSend" type="button"><b>send the review</b></button>
+    </footer>
+  </div>
+</div>
+
+<div id="toaster"></div>
+
+<!-- the prompt library — a popover, not a dialog: keeping or fetching a prompt is a glance at the box
+     you are already typing in, and a scrim over the desk would hide the words being kept. It anchors
+     above whichever box opened it and always inserts into that one. -->
+<div id="libPop" class="libpop hidden" role="dialog" aria-label="prompt library">
+  <div class="libhead">
+    <b>prompt library</b><span id="libCount" class="libcount"></span>
+    <div class="spacer"></div>
+    <button id="libClose" class="ghost" type="button">close</button>
+  </div>
+  <div id="libSaveRow" class="libsave hidden">
+    <input id="libSaveTitle" type="text" maxlength="120" placeholder="a name you will recognise later" aria-label="name for this prompt" />
+    <button id="libSaveGo" type="button"><b>keep it</b></button>
+    <button id="libSaveCancel" class="ghost" type="button">cancel</button>
+    <span id="libSaveWho" class="libwho"></span>
+  </div>
+  <div id="libBody" class="libbody" tabindex="0"></div>
+  <div class="libfoot">
+    <input id="libSearch" type="text" placeholder="find a prompt…" aria-label="find a prompt" />
+    <div class="spacer"></div>
+    <button id="libSaveBox" class="ghost" type="button" title="Keep whatever is in the box you opened this from">☆ save what's in the box</button>
+  </div>
+</div>
+
+<input type="file" id="pickFiles" multiple hidden />
+<input type="file" id="pickImages" multiple hidden accept="image/*" />
+
+<script src="/net.js"></script>
+<script src="/md.js"></script>
+<script src="/patch.js"></script>
+<script src="/voicelog.js"></script>
+<script src="/asr.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

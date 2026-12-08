@@ -1,0 +1,22 @@
+name: An idea
+description: Something DeskWork should do, or should stop doing.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: sentence
+    attributes:
+      label: The changelog sentence you want to read
+      placeholder: A dropped folder is linked on the desk instead of only warned about.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What happens today
+    validations:
+      required: true
+  - type: textarea
+    id: trade
+    attributes:
+      label: What would you trade for it?
+      description: Every feature costs a simpler app somewhere. What should give?

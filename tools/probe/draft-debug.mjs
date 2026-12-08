@@ -1,0 +1,26 @@
+import { startChrome, connect, sleep } from "./cdp.mjs";
+const chrome = await startChrome("http://127.0.0.1:8899/?ws=deskwork-mtlvfz1a");
+await sleep(2500);
+const c = await connect("8899");
+console.log("clears padText on clearDeskViews:", await c.js(`(() => { const b=document.querySelector('#padText'); b.value='X'; clearDeskViews(); const cleared=b.value===''; b.value=''; return cleared; })()`));
+console.log("pref after remember:", await c.js(`(() => { const t=document.querySelector('#padText'); t.value='hello draft'; rememberPadDraft(true); return localStorage.getItem('deskwork.pad'); })()`));
+console.log("restore sees it:", JSON.stringify(await c.js(`(() => { restorePadDraft(); return document.querySelector('#padText').value; })()`)));
+await c.js(`location.reload()`); await sleep(2500);
+console.log("after reload text:", JSON.stringify(await c.js(`document.querySelector('#padText').value`)));
+console.log("pref now:", await c.js(`localStorage.getItem('deskwork.pad')`));
+console.log("activeElement:", await c.js(`document.activeElement.id || document.activeElement.tagName`));
+const dsk = await c.js(`(async () => {
+  const mine = S.wsId;
+  const t = document.querySelector('#padText'); t.value = ''; t.dispatchEvent(new Event('input'));
+  await new Promise(r => setTimeout(r, 300));
+  t.value = 'mid-sentence…'; t.dispatchEvent(new Event('input'));
+  await new Promise(r => setTimeout(r, 350));
+  const prefBefore = localStorage.getItem('deskwork.pad');
+  const other = S.boot.workspaces.find(w => w.id !== mine);
+  await switchDesk(other.id, { reason: 'probe' });
+  const otherSees = document.querySelector('#padText').value;
+  await switchDesk(mine, { reason: 'probe' });
+  return { prefBefore, otherSees, backAgain: document.querySelector('#padText').value };
+})()`);
+console.log("desk switch draft:", JSON.stringify(dsk));
+c.ws.close(); chrome.kill();

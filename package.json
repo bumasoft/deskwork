@@ -1,0 +1,89 @@
+{
+  "name": "deskwork",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DeskWork — a desk for one person and an assistant. Local-first, bring your own model key, no telemetry.",
+  "license": "MIT",
+  "author": "Victor-Marian Bușoi",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bumasoft/deskwork.git"
+  },
+  "homepage": "https://bumasoft.github.io/deskwork/",
+  "bugs": {
+    "url": "https://github.com/bumasoft/deskwork/issues"
+  },
+  "type": "module",
+  "main": "electron/main.js",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "start": "node server/server.js",
+    "app:start": "electron electron/main.js",
+    "app:dist": "electron-builder --mac",
+    "check": "for f in server/*.js public/*.js electron/*.js scripts/*.mjs site/*.mjs site/engine/*.mjs; do node --check \"$f\" || exit 1; done",
+    "publish": "bash scripts/make-public-history.sh",
+    "publish:dry": "bash scripts/make-public-history.sh --no-push",
+    "site:build": "node scripts/build-site.mjs",
+    "site:serve": "node scripts/serve-site.mjs",
+    "lint": "eslint .",
+    "test": "node tools/probe/run-unit.mjs",
+    "test:ui": "bash tools/probe/kick.sh item-smoke.mjs",
+    "test:probe": "bash tools/probe/kick.sh",
+    "fetch:pi": "node scripts/fetch-pi.mjs",
+    "test:assistant": "node tools/probe/assistant-smoke.mjs",
+    "preapp:dist": "npm run fetch:pi && npm run build:check",
+    "build:check": "node scripts/check-version.mjs"
+  },
+  "build": {
+    "appId": "work.deskwork.app",
+    "productName": "DeskWork",
+    "directories": {
+      "output": "dist"
+    },
+    "asar": false,
+    "files": [
+      "electron/**",
+      "server/**",
+      "!server/pi-home/**",
+      "public/**",
+      "skills/**",
+      "vendor/**",
+      "scripts/**",
+      "package.json"
+    ],
+    "mac": {
+      "icon": "public/icons/icon-512.png",
+      "category": "public.app-category.productivity",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "DeskWork records audio only while you hold the microphone button, and transcribes it on this Mac.",
+        "NSCameraUsageDescription": "DeskWork uses the camera only when you ask the assistant to look at something."
+      },
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "notarize": false
+    },
+    "dmg": {
+      "title": "DeskWork ${version}"
+    },
+    "afterSign": "build/afterSign.cjs"
+  },
+  "devDependencies": {
+    "@electron/notarize": "^2.5.0",
+    "@eslint/js": "^9.39.5",
+    "electron": "^44.4.5",
+    "electron-builder": "^26.15.3",
+    "eslint": "^9.39.5"
+  }
+}

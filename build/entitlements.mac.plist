@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- DeskWork's entitlements for the hardened runtime.
+
+     Written down here even though the current build is ad-hoc signed (identity: null), because
+     the microphone is the one capability whose loss is silent: without
+     com.apple.security.device.audio-input a hardened, signed build opens no input device, and
+     the failure looks exactly like a broken engine (findings/voice-electron-diagnosis.md).
+     Electron itself needs the JIT and unsigned-executable-memory exceptions under the
+     hardened runtime; without them the app dies at launch. -->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
+</dict>
+</plist>

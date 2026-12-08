@@ -1,0 +1,233 @@
+<div class="home">
+  <section class="hero">
+    <div class="hero-inner">
+      <div class="hero-copy">
+        <p class="eyebrow">MIT · macOS · local-first</p>
+        <h1>A desk for one person <br />and <em>an assistant</em>.</h1>
+        <p class="lede">
+          Put a spec, a note, a screenshot or a folder on the desk. Summon the assistant. It reads what you
+          laid out, works at that desk, writes papers you can re-read, and leaves a memo on the way out.
+        </p>
+        <div class="cta">
+          <a class="btn primary" href="{{root}}getting-started/">Start in sixty seconds</a>
+          <a class="btn ghost" href="{{root}}installing/">Build the macOS app</a>
+        </div>
+        <div class="term">
+          <div class="term-bar">
+            <i></i><i></i><i></i>
+            <span>terminal</span>
+            <button class="copy" type="button" aria-label="Copy these commands"><span>Copy</span></button>
+          </div>
+<pre><code><span class="p">$</span> git clone https://github.com/bumasoft/deskwork.git
+<span class="p">$</span> cd deskwork
+<span class="p">$</span> npm install
+<span class="p">$</span> npm run fetch:pi   <span class="c"># the assistant, MIT, hash-verified</span>
+<span class="p">$</span> npm start          <span class="c"># opens http://127.0.0.1:8787</span></code></pre>
+        </div>
+        <p class="fineprint">macOS 13+ on Apple silicon · Node 22.19+ · one API key · about 600 MB while building</p>
+      </div>
+      <figure class="hero-shot">
+        <a class="zoom" href="{{root}}media/desk.jpg" aria-label="Open the desk screenshot larger">
+          <img src="{{root}}media/desk.jpg" width="1800" height="1125" alt="The DeskWork window: a note, a spec, a csv and a linked folder on the left; the assistant's memo and two papers it wrote on the right." />
+        </a>
+        <figcaption>A real desk — synthetic content, the assistant's memo on top of its papers.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <div class="band loop">
+    <div class="loop-card">
+      <div class="loop-head">
+        <h2>The shape of a working session</h2>
+        <p>Four moves, and none of them is a prompt window.</p>
+      </div>
+      <ol class="steps">
+        <li>
+          <h3>Lay out the desk</h3>
+          <p>Drag in files, images, notes and specs. Point at a folder and it is <em>linked</em>, not copied — the repo you are actually working in.</p>
+        </li>
+        <li>
+          <h3>Summon</h3>
+          <p>Press <b>Summon the assistant</b> or <code>⌘↵</code>. Add a line of instruction first if the task needs one.</p>
+        </li>
+        <li>
+          <h3>Watch it work</h3>
+          <p>Its plan pins to the clipboard. The activity trace shows every tool call. Nothing is sent anywhere except the model request.</p>
+        </li>
+        <li>
+          <h3>Read the memo</h3>
+          <p>Come back to a memo on top of the pile: what it did, what it assumed, what it left open — and papers you can re-read.</p>
+        </li>
+      </ol>
+    </div>
+  </div>
+
+  <section class="section">
+    <div class="band-inner">
+      <div class="section-head">
+        <p class="eyebrow">What makes it a desk</p>
+        <h2>Paper you arrange, not a transcript you scroll</h2>
+        <p>
+          The desk is the interface. Your material sits in stacks on the left, the assistant's work lands
+          on the right, and the thing you read when you come back is a memo, not a chat log.
+        </p>
+      </div>
+      <div class="features">
+        <div class="feature">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h7.5v13H4zM12.5 5.5H20v13h-7.5z"/><path d="M4 9h16M7 12.5h2M15 12.5h2"/></svg>
+          <h3>A desk, not a chat</h3>
+          <p>Sheets lie in stacks — folders, specs, notes, files, images. Pick one up to read it, put it on the shelf, or archive the whole session.</p>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="8.5" r="3.5"/><path d="M14 14.5h6v6h-6zM15.5 6.5h5M18 4v5"/></svg>
+          <h3>Your key, your provider</h3>
+          <p>OpenRouter, Anthropic, OpenAI, Google, Z.ai, MiniMax, Kimi or DeepSeek. The key is saved on this Mac and sent only to that provider.</p>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 20v-5a2 2 0 0 1 4 0v5"/></svg>
+          <h3>Folders are linked</h3>
+          <p>Drop a repo on the desk and the assistant works in it. See what changed, stage, commit — and a push names its branch before anything leaves the Mac.</p>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h9l4 4v13H6z"/><path d="M15 3.5v4h4M9 12h7M9 15.5h7M9 8.5h2"/></svg>
+          <h3>A memo on the way out</h3>
+          <p>One paper per turn: the outcome, the assumptions, the marks left open, the questions it needs you to answer. The headline is one line.</p>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l3.2-3.2M5.8 15.6l2.6 2.6"/><path d="M13 4.5l6.5 6.5-7.4 7.4-6.5-6.5z"/><path d="M10.5 8l5.5 5.5"/></svg>
+          <h3>Marginalia</h3>
+          <p>Write in the margin of a paper and the mark comes back as work. The assistant answers in the same margin, and can pencil its own doubts.</p>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.2c0 4.3-2.9 7.6-7 9.8-4.1-2.2-7-5.5-7-9.8V6z"/><path d="M9 11.5l2.2 2.2L15.5 9"/></svg>
+          <h3>Open and auditable</h3>
+          <p>MIT, zero telemetry, no account, no update channel. Every line is in the repository, and the assistant is pinned by version and hash.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top: 10px">
+    <div class="band-inner">
+      <div class="section-head">
+        <p class="eyebrow">First run</p>
+        <h2>One question, then you are at the desk</h2>
+        <p>
+          The setup sheet asks for a provider and an API key. It says <em>connected</em>, not <em>validated</em> —
+          validity is proved by the first summoning, and the provider's own error is what you will see if it fails.
+        </p>
+      </div>
+      <div class="shots">
+        <figure>
+          <a class="zoom" href="{{root}}media/setup/1-welcome.webp" aria-label="Open the welcome screenshot larger">
+            <img src="{{root}}media/setup/1-welcome.webp" width="1510" height="880" loading="lazy" alt="The welcome step of the setup sheet: providers, and what DeskWork does and does not do with your key." />
+          </a>
+          <figcaption>The welcome step: what leaves this Mac, and what never does.</figcaption>
+        </figure>
+        <figure>
+          <a class="zoom" href="{{root}}media/setup/5-ready.webp" aria-label="Open the ready screenshot larger">
+            <img src="{{root}}media/setup/5-ready.webp" width="1510" height="880" loading="lazy" alt="The ready step of the setup sheet, naming the chosen model and provider." />
+          </a>
+          <figcaption>Ready. The model and provider are named in plain words, not a raw id.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="band-inner">
+      <div class="honest">
+        <div>
+          <p class="eyebrow">The honest part</p>
+          <h2>There is no download to click.</h2>
+          <p>
+            DeskWork is free and open. Making it a double-click install means paying Apple <b>$99 a year</b>
+            to notarize the build. This project does not do that — it ships the recipe instead.
+          </p>
+          <p>
+            <a href="{{root}}installing/">The install guide</a> is one Terminal session, about ten minutes,
+            and the result is an ordinary app in your Applications folder. Everything it does already
+            happens on your Mac, so this is not a workaround with a catch.
+          </p>
+        </div>
+        <div class="price">
+          <div>
+            <b class="struck">$99</b>
+            <small>a year, forever, for a notarized download — or the project stops</small>
+          </div>
+          <hr />
+          <div class="free">
+            <b>$0</b>
+            <small>a reproducible build from a public repo, an assistant pinned and hash-verified, no telemetry</small>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top: 0">
+    <div class="quote">
+      <blockquote>Nothing is sent to us, because there is no us.</blockquote>
+      <cite>From the README</cite>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="band-inner">
+      <div class="section-head">
+        <p class="eyebrow">Read the docs</p>
+        <h2>Twenty pages, and the whole story</h2>
+        <p>Start where you are: a quick look, a careful install, or the reference when you want to know how the desk is put together.</p>
+      </div>
+      <div class="docs-grid">
+        <div class="docs-col">
+          <h3>Get started</h3>
+          <ul>
+            <li><a href="{{root}}getting-started/">Quickstart</a><small>sixty seconds, no build</small></li>
+            <li><a href="{{root}}installing/">Installing</a><small>build the app, sign it, keep it current</small></li>
+            <li><a href="{{root}}troubleshooting/">Troubleshooting</a><small>symptom → cause → fix</small></li>
+          </ul>
+        </div>
+        <div class="docs-col">
+          <h3>Using DeskWork</h3>
+          <ul>
+            <li><a href="{{root}}using/">The desk</a><small>sheets, summons, memos, settings</small></li>
+            <li><a href="{{root}}marginalia/">Marginalia</a><small>marks, doubts, answers</small></li>
+            <li><a href="{{root}}keyboard/">Keyboard</a><small>the shortcuts that matter</small></li>
+            <li><a href="{{root}}privacy/">Your data</a><small>what is stored, what leaves</small></li>
+          </ul>
+        </div>
+        <div class="docs-col">
+          <h3>Reference</h3>
+          <ul>
+            <li><a href="{{root}}architecture/">Architecture</a><small>the two processes, the token</small></li>
+            <li><a href="{{root}}data-model/">Data model</a><small>every file the app writes</small></li>
+            <li><a href="{{root}}api/">HTTP API</a><small>the same API the window uses</small></li>
+            <li><a href="{{root}}probes/">Testing &amp; probes</a><small>how it is proved</small></li>
+          </ul>
+        </div>
+        <div class="docs-col">
+          <h3>Project</h3>
+          <ul>
+            <li><a href="{{root}}contributing/">Contributing</a><small>setup, style, DCO</small></li>
+            <li><a href="{{root}}security/">Security</a><small>threat model and reporting</small></li>
+            <li><a href="{{root}}releasing/">Releasing</a><small>the dormant signed pipeline</small></li>
+            <li><a href="{{root}}changelog/">Changelog</a><small>what changed, and when</small></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top: 8px">
+    <div class="band-inner" style="text-align:center">
+      <p class="eyebrow" style="color:#d9b25f">Ten minutes to a desk of your own</p>
+      <h2 style="font:600 clamp(28px,3.4vw,40px)/1.12 var(--serif); color:#f6ecd4; margin:0 0 12px; letter-spacing:-.02em">Arrange the desk, then send for the assistant.</h2>
+      <p style="max-width:56ch;margin:0 auto 26px;color:#c2b094">Free, MIT, and yours. The first summoning is the only test that matters.</p>
+      <p style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
+        <a class="btn primary" style="background:linear-gradient(180deg,#f3e2bd,#e6cf9f);color:#2a1c0d;border-color:#f3e2bd;font-weight:700" href="{{root}}getting-started/">Get started</a>
+        <a class="btn ghost" style="color:#ecdec0;border-color:rgba(240,229,204,.26);background:rgba(255,255,255,.04)" href="https://github.com/bumasoft/deskwork" target="_blank" rel="noopener">github.com/bumasoft/deskwork</a>
+      </p>
+    </div>
+  </section>
+</div>

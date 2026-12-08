@@ -1,0 +1,60 @@
+name: Something is broken
+description: A thing that should work does not.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please **do not paste API keys, papers or file contents** — the diagnostics
+        report is already redacted, and a screenshot of the desk is usually enough.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The sentence you would say out loud, not the function name.
+      placeholder: I dropped a folder on the desk and it only showed a warning.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected instead
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      placeholder: |
+        1. open DeskWork
+        2. drag a folder from Finder onto the desk
+        3. …
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Settings ▸ Diagnostics ▸ copy diagnostics, then paste here.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: DeskWork version and macOS version
+      placeholder: 0.1.0, macOS 14.5, Apple silicon
+  - type: dropdown
+    id: build
+    attributes:
+      label: Which build?
+      options:
+        - the signed download from Releases
+        - built from source myself
+        - not sure
+  - type: checkboxes
+    id: tried
+    attributes:
+      label: Have you tried
+      options:
+        - label: quit and reopen the app
+        - label: docs/troubleshooting.md
+        - label: a fresh desk (does it still happen?)

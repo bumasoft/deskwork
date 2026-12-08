@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A question, or "is this supposed to do that?"
+    url: https://github.com/bumasoft/deskwork/discussions
+    about: Discussions is the place for questions — issues are for things that are broken or missing.
+  - name: A security problem
+    url: https://github.com/bumasoft/deskwork/security/policy
+    about: Please report vulnerabilities privately, never in a public issue.
