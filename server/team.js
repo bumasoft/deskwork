@@ -23,6 +23,7 @@ import { randomBytes } from "node:crypto";
 
 import { EXT, TEAM_PROMPT, hasDir, piEnv, piStatus, seatMessage, spawnRpc, onRpcLines, killRpc } from "./pi.js";
 import { TEAMS_DIR } from "./store.js";
+import { repoAt, removeWorktree, pruneWorktrees } from "./worktree.js";
 
 const TEAM_TOOLS = "read,write,edit,bash,grep,find,ls"; // no ask_user, no update_plan, no desk skill
 const MAX_CONCURRENT = Math.max(1, Number(process.env.DESKWORK_TEAM_MAX || 5));
@@ -33,6 +34,30 @@ const REPORT_CAP = 600; // characters of a subagent's final message carried into
 
 function oneLine(s, n = 120) {
   return String(s || "").replace(/\s+/g, " ").trim().slice(0, n);
+}
+
+/* The instruction block a worktree run's task carries. The server never runs `git worktree add` —
+   creating the worktree is the subagent's own act (it has bash, and it is inside the repo); the
+   server's job is to hand it the exact branch and absolute path so every run's isolation lands in a
+   known place, and to make the report name where the changes are. HEAD-only semantics are stated
+   because a worktree cut from HEAD does not carry the main checkout's uncommitted changes, and a
+   subagent that does not know that will go looking for them. */
+export function worktreeBlock(plan) {
+  return [
+    "",
+    "",
+    "## Work in an isolated git worktree",
+    "",
+    "Waka hired you to work in a dedicated git worktree, not in the main checkout. Create it yourself, exactly like this:",
+    "",
+    `    git -C ${plan.repo} worktree add -b ${plan.branch} ${plan.path} HEAD`,
+    "",
+    `- You start from the repository's current HEAD; uncommitted changes in the main checkout are NOT part of your worktree.`,
+    `- Work only inside ${plan.path}, and commit your changes there on branch ${plan.branch}.`,
+    `- Never touch the main checkout, never switch its branch, never push.`,
+    `- If the worktree command fails, say so in your report — do not improvise another location.`,
+    `- End your report by naming the worktree path and the branch, so Waka can review or merge the changes.`,
+  ].join("\n");
 }
 
 function httpError(status, message) {
@@ -121,6 +146,7 @@ class TeamRun {
     return {
       runId: m.runId, teamId: m.teamId, roleId: m.roleId, roleName: m.roleName,
       task: oneLine(m.task, 140), cwd: m.cwd, model: m.model || null, thinking: m.thinking || null,
+      worktree: m.worktree ? { branch: m.worktree.branch, path: m.worktree.path } : null,
       state: this.state, status: m.status, startedAt: m.startedAt || null, endedAt: m.endedAt || null,
       lastReport: m.lastReport ? oneLine(m.lastReport, 240) : null,
       error: m.error || null, idleKilled: !!m.idleKilled,
@@ -219,10 +245,12 @@ class TeamRun {
       }
     });
     this.send({ type: "get_state" }, true);
-    await this.trace({ t: "status", text: `subagent took a seat (role ${this.meta.roleName}${this.meta.model ? `, model ${this.meta.model}` : ""})` });
+    // a worktree run is told, in the task itself, to create its own worktree first
+    const promptText = this.meta.task + (this.meta.worktree ? worktreeBlock(this.meta.worktree) : "");
+    await this.trace({ t: "status", text: `subagent took a seat (role ${this.meta.roleName}${this.meta.model ? `, model ${this.meta.model}` : ""}${this.meta.worktree ? `, worktree ${this.meta.worktree.branch}` : ""})` });
     // the task is the first prompt
     await this.trace({ t: "you", text: this.meta.task });
-    this.send({ type: "prompt", message: this.meta.task });
+    this.send({ type: "prompt", message: promptText });
     this.emit({ t: "team", phase: "add", run: this.publicRun() });
     console.log(`[deskwork] seated a subagent at ${this.wsId} (run ${this.meta.runId}, role ${this.meta.roleName}${this.meta.model ? `, model ${this.meta.model}` : ""})`);
   }
@@ -351,6 +379,14 @@ export class TeamManager {
     return path.join(this.store.wsDir(wsId), ".desk/team/runs", runId);
   }
 
+  /* The desk assistant's session, reached through the agent manager: a subagent's write/edit is the
+     desk's paper too (handleArtifact), and a finished run sweeps for untracked papers — both need
+     the seated session. (This method was missing until the worktree work: the sweep failed quietly
+     with "this.mgr.session is not a function" — the probe log is where that surfaced.) */
+  session(wsId) {
+    return this.agent.session(wsId);
+  }
+
   roleOf(teamId, roleId) {
     // filled in by spawnRun from the team it validated; kept as a hook so TeamRun can re-read it
     return this._roles?.get(`${teamId}/${roleId}`) || null;
@@ -434,7 +470,7 @@ export class TeamManager {
   }
 
   // ---- runs ----
-  async spawnRun(wsId, { roleId, task, cwd }) {
+  async spawnRun(wsId, { roleId, task, cwd, worktree }) {
     this.store.wsDir(wsId);
     const assignment = await this.getDeskTeam(wsId);
     if (!assignment.enabled)
@@ -466,6 +502,21 @@ export class TeamManager {
       if (!st?.isDirectory()) throw httpError(400, `cwd "${cwd}" is not a folder`);
     }
 
+    /* A worktree run. The server does NOT create the worktree: it checks the base folder is inside a
+       repo with commits — so Waka gets the answer now, not after a subagent fails mid-task — records
+       the plan (branch + absolute path inside the run folder), and the subagent creates the worktree
+       itself from the instruction block its task carries (worktreeBlock, in TeamRun.spawn). A
+       sandbox base can never be a repo, so it fails the same check with the same honest sentence. */
+    let worktreePlan = null;
+    if (worktree === true) {
+      const repo = await repoAt(workDir);
+      if (!repo)
+        throw httpError(400, `"${workDir}" is not inside a git repository — a worktree run needs one. Spawn without worktree to work on the current branch instead.`);
+      if (!repo.hasCommits)
+        throw httpError(400, `the repository at "${repo.repo}" has no commits yet — a worktree is cut from HEAD, and there is no HEAD yet`);
+      worktreePlan = { repo: repo.repo, branch: `deskwork/${runId}`, path: path.join(dir, "worktree") };
+    }
+
     const settings = await this.store.effectiveSettings(wsId);
     const meta = {
       runId, teamId: team.id, roleId: role.id, roleName: role.name,
@@ -473,6 +524,7 @@ export class TeamManager {
       model: role.model || settings.model || null,
       thinking: role.thinking || settings.thinking || null,
       startedAt: Date.now(), status: "running",
+      ...(worktreePlan ? { worktree: worktreePlan } : {}),
     };
     const run = new TeamRun(this, wsId, meta);
     this.live.set(runKey(wsId, runId), run);
@@ -508,6 +560,7 @@ export class TeamManager {
     return {
       runId: meta.runId, teamId: meta.teamId, roleId: meta.roleId, roleName: meta.roleName,
       task: oneLine(meta.task, 140), cwd: meta.cwd, model: meta.model || null, thinking: meta.thinking || null,
+      worktree: meta.worktree ? { branch: meta.worktree.branch, path: meta.worktree.path } : null,
       state: "off", status: meta.status, startedAt: meta.startedAt || null, endedAt: meta.endedAt || null,
       lastReport: meta.lastReport ? oneLine(meta.lastReport, 240) : null,
       error: meta.error || null, idleKilled: !!meta.idleKilled,
@@ -597,7 +650,21 @@ export class TeamManager {
       }
     }
     if (deleteFiles) {
+      /* The worktree folders live inside .desk/team, but their records live in each repo's
+         .git/worktrees: delete the folders and the repo would keep broken worktree entries the
+         human meets later. Remove each one best-effort (a subagent's worktree is dirty by
+         definition), then prune what is left. Toggling the team OFF does not pass deleteFiles —
+         a worktree is kept for review unless the desk itself is fired. */
+      const repos = new Set();
+      for (const r of all) {
+        const meta = await this.readMeta(wsId, r.runId);
+        const wt = meta?.worktree;
+        if (!wt) continue;
+        repos.add(wt.repo);
+        await removeWorktree(wt.repo, wt.path);
+      }
       try { await fs.rm(path.join(this.store.wsDir(wsId), ".desk/team"), { recursive: true, force: true }); } catch { /* already gone */ }
+      for (const repo of repos) await pruneWorktrees(repo);
     }
     this.emit({ t: "team", phase: "clear", w: wsId });
   }

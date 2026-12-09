@@ -335,21 +335,25 @@ export default function deskwork(pi) {
 			description:
 				"Employ a subagent from this desk's team to carry out a task. It runs in the background with a fresh, independent context; " +
 				"when it finishes or fails you are woken with its report. Choose the working folder: 'desk' (the desk workspace), 'sandbox' (a private per-run folder), " +
-				"or an absolute path to a folder it should work in. Spawning costs real tokens.",
+				"or an absolute path to a folder it should work in. Set worktree:true when the task should happen in an isolated git worktree — a dedicated branch " +
+				"cut from the repo's current HEAD, which the subagent creates itself and reports back with the branch and path. Use a worktree for parallel or risky " +
+				"work on the same repo; leave it off for small changes that should land on the current branch. Spawning costs real tokens.",
 			parameters: {
 				type: "object",
 				properties: {
 					roleId: { type: "string", description: "Which role of this desk's team to employ." },
 					task: { type: "string", description: "The task, phrased so it stands alone — the subagent shares no memory with you." },
 					cwd: { type: "string", description: "Where it works: 'desk', 'sandbox', or an absolute folder path. Defaults to 'desk'." },
+					worktree: { type: "boolean", description: "True to have it work in an isolated git worktree (a new branch deskwork/<runId> cut from HEAD). The folder must be inside a repo with commits; the subagent creates the worktree itself and reports where its changes landed. Defaults to false." },
 				},
 				required: ["roleId", "task"],
 				additionalProperties: false,
 			},
 			async execute(_id, params, signal) {
-				const r = await teamCall("/api/team/spawn", { roleId: params?.roleId, task: params?.task, cwd: params?.cwd }, undefined, signal);
+				const r = await teamCall("/api/team/spawn", { roleId: params?.roleId, task: params?.task, cwd: params?.cwd, worktree: params?.worktree === true }, undefined, signal);
 				if (r.error) return txt(`(the subagent was not spawned: ${r.error})`);
-				return txt(`Spawned subagent "${r.run?.roleName}" (run ${r.run?.runId}) in ${r.run?.cwd}. You will be woken with its report when it finishes.`);
+				const wt = r.run?.worktree;
+				return txt(`Spawned subagent "${r.run?.roleName}" (run ${r.run?.runId}) in ${r.run?.cwd}${wt ? `, working in an isolated git worktree (branch ${wt.branch} at ${wt.path} — it will create it and report where its changes are)` : ""}. You will be woken with its report when it finishes.`);
 			},
 		});
 
@@ -367,7 +371,7 @@ export default function deskwork(pi) {
 				if (r.error) return txt(`(could not read the team status: ${r.error})`);
 				const runs = r.runs || [];
 				if (!runs.length) return txt("No subagents have run on this desk yet.");
-				const lines = runs.map((x: any) => `- ${x.roleName} (${x.runId}) [${x.status}${x.state === "working" ? ", working" : ""}]: ${x.task}${x.lastReport ? ` — last report: ${x.lastReport}` : ""}${x.error ? ` — error: ${x.error}` : ""}`);
+				const lines = runs.map((x: any) => `- ${x.roleName} (${x.runId}) [${x.status}${x.state === "working" ? ", working" : ""}]: ${x.task}${x.worktree ? ` — worktree: branch ${x.worktree.branch} at ${x.worktree.path}` : ""}${x.lastReport ? ` — last report: ${x.lastReport}` : ""}${x.error ? ` — error: ${x.error}` : ""}`);
 				return txt(`Subagents on this desk:\n${lines.join("\n")}`);
 			},
 		});
@@ -457,6 +461,10 @@ export default function deskwork(pi) {
 				"A team you save is placed at this desk when it has none, so the whole loop — talk, interview, save, spawn — happens in conversation.\n" +
 				"- `team_spawn` employs a role for a task. It runs fresh and independently; you share no memory with it, so the task must stand alone. " +
 				"Choose its working folder: 'desk', 'sandbox', or a named folder. Spawning costs real tokens — do not spawn casually.\n" +
+				"- For a repo task, decide per spawn whether the subagent works in an isolated git worktree (`worktree: true`) or directly on the current branch. " +
+				"Use a worktree for parallel or risky work on the same repo — several subagents on one repo, or changes you want reviewable before they land; each gets its own " +
+				"branch cut from HEAD and creates the worktree itself. Leave it off for small changes that should land on the current branch, or for read-only tasks. " +
+				"A worktree run's report names the branch and path where its changes are; merging or deleting the worktree is the human's call — say so in your report to them.\n" +
 				"- When a subagent finishes or fails you are woken with a `[team]` message carrying its report. Read it, then decide: promote its work, " +
 				"hand it a follow-up with `team_message`, or move on.\n" +
 				"- `team_status` lists the runs; `team_trace` reads what a subagent did; `team_message` steers a working subagent or gives an idle one new work; " +

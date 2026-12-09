@@ -158,7 +158,7 @@ team yet.
 | `POST` | `/api/team/desk?ws=` | `{ enabled, id? }` | `{ team }` — the toggle. Enabling with no `id` is allowed (the bootstrap: the assistant defines the first team by interview); an `id`, when given, must be real. Turning it off stands the desk's running subagents down |
 | `GET` | `/api/team/runs?ws=[&runId=]` | — | `{ runs: [{ runId, roleName, task, state, status, lastReport, error, … }] }` — newest first |
 | `GET` | `/api/team/trace?ws=&runId=&tail=40` | — | `{ runId, total, entries: [...] }` — a subagent's activity; the full file is `.desk/team/runs/<runId>/trace.jsonl` |
-| `POST` | `/api/team/spawn?ws=` | `{ roleId, task, cwd? }` | `{ run }` — employs a role. `cwd` is `desk`, `sandbox`, or an absolute folder. Refused (400) with no team; (429) over the concurrency cap |
+| `POST` | `/api/team/spawn?ws=` | `{ roleId, task, cwd?, worktree? }` | `{ run }` — employs a role. `cwd` is `desk`, `sandbox`, or an absolute folder. `worktree: true` has the subagent work in an isolated git worktree (branch `deskwork/<runId>` cut from HEAD, which it creates itself and reports); refused (400) when the folder is not inside a repo with commits. Refused (400) with no team; (429) over the concurrency cap |
 | `POST` | `/api/team/message?ws=` | `{ runId, text }` | `{ ok, delivered: "steer"\|"prompt" }` — steers a working subagent, or starts an idle one's next turn |
 | `POST` | `/api/team/abort?ws=` | `{ runId }` | `{ ok, status }` — stops a running subagent; no wake |
 

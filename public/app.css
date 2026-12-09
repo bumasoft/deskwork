@@ -1526,6 +1526,7 @@ body.dark .tc-btn, body.dark .tc-mini { background: #2a2318; color: #e8d9b0; }
 .teamruninfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .teamruninfo b { font: 700 12px var(--sans); color: #e8d9b5; }
 .teamruntask { font: 11.5px/1.4 var(--mono); color: #cfc09c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.teamrunbranch { font: 10.5px/1.4 var(--mono); color: #8fb7a0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .teamrunreport { font: italic 11px/1.4 var(--serif); color: #a99a76; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .teamrunerror { font: italic 11px/1.4 var(--serif); color: #f2a58e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .teamrunstatus { flex: 0 0 auto; font: 600 10px var(--sans); letter-spacing: .8px; text-transform: uppercase; color: #cbb98e; }

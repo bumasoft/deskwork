@@ -14,9 +14,15 @@
  * report. That needs a working model, which CI does not have — the same line assistant-smoke draws.
  * The spawn mechanism (run created, trace written, terminal state reached) IS covered when a bundled
  * pi is present, and skipped loudly when it is not.
+ *
+ * The worktree half proves the server's side of the worktree feature: the repo check at spawn (a
+ * worktree spawn is accepted on a repo folder and refused outside one, in a sandbox, or in a repo
+ * with no commits), the plan recorded in the run (branch deskwork/<runId> + absolute path), the
+ * instruction block the subagent's task carries, and the module's read/cleanup surface — creating
+ * the worktree itself stays the subagent's own act, so the probe simulates it with real git.
  */
-import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { spawn, execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, existsSync, mkdirSync, writeFileSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -33,7 +39,7 @@ const verdict = (name, cond, extra = "") => {
 };
 
 /* ---- the unit half: pure functions and the extension's gate, no server ---- */
-const { validateTeam } = await import(path.join(ROOT, "server/team.js"));
+const { validateTeam, worktreeBlock } = await import(path.join(ROOT, "server/team.js"));
 const { seatToolsFor } = await import(path.join(ROOT, "server/agent.js"));
 
 console.log("── unit: validation ──");
@@ -74,6 +80,38 @@ verdict("the extension adds no clause when off", extOff.clauseHandler === false)
 verdict("the extension registers all eight team tools when on", extOn.teamTools === 8, `got ${extOn.teamTools}`);
 verdict("the extension adds the clause when on", extOn.clauseHandler === true);
 
+console.log("── unit: the worktree module and the instruction block ──");
+const wtMod = await import(path.join(ROOT, "server/worktree.js"));
+const WTR = mkdtempSync(path.join(tmpdir(), "dw-wt-"));
+const g = (args, cwd) => execFileSync("git", ["-c", "user.name=probe", "-c", "user.email=probe@example.com", ...args], { cwd, stdio: "pipe" }).toString();
+const repoDir = path.join(WTR, "repo");
+mkdirSync(repoDir, { recursive: true });
+writeFileSync(path.join(repoDir, "a.txt"), "hello\n");
+g(["init"], repoDir);
+g(["add", "."], repoDir);
+g(["commit", "-m", "first"], repoDir);
+const repoInfo = await wtMod.repoAt(repoDir);
+verdict("repoAt finds a repo with commits", !!repoInfo && repoInfo.hasCommits === true, JSON.stringify(repoInfo));
+verdict("repoAt refuses a folder that is not a repo", (await wtMod.repoAt(WTR)) === null);
+const emptyRepo = path.join(WTR, "empty-repo");
+mkdirSync(emptyRepo, { recursive: true });
+g(["init"], emptyRepo);
+const emptyInfo = await wtMod.repoAt(emptyRepo);
+verdict("repoAt reports a repo with no commits", !!emptyInfo && emptyInfo.hasCommits === false, JSON.stringify(emptyInfo));
+/* The subagent's act, simulated with real git: the server never runs `worktree add`, but the
+   module must see, remove and prune what the subagent creates. */
+const wtPath = path.join(WTR, "wt");
+g(["worktree", "add", "-b", "deskwork/test", wtPath, "HEAD"], repoDir);
+const wts = await wtMod.listWorktrees(repoInfo.repo);
+// git answers with the REAL path (/private/var on macOS); compare against the realpath, the same trap git.js warns about
+verdict("listWorktrees sees the worktree the subagent created", wts.some((w) => w.path === realpathSync(wtPath) && w.branch === "deskwork/test"), JSON.stringify(wts));
+const removed = await wtMod.removeWorktree(repoInfo.repo, wtPath);
+verdict("removeWorktree removes it", removed.ok === true && !existsSync(wtPath), JSON.stringify(removed));
+verdict("pruneWorktrees is ok", (await wtMod.pruneWorktrees(repoInfo.repo)).ok === true);
+const block = worktreeBlock({ repo: "/some/repo", branch: "deskwork/r-1", path: "/some/run/worktree" });
+verdict("the instruction block gives the exact command, branch and path", block.includes("git -C /some/repo worktree add -b deskwork/r-1 /some/run/worktree HEAD"), block.slice(0, 200));
+verdict("the instruction block states the HEAD-only and never-push rules", /current HEAD/.test(block) && /never push/.test(block) && /report by naming the worktree path and the branch/.test(block));
+
 /* ---- the API half: a real server on a throwaway folder ---- */
 const env = { ...process.env, PORT: String(PORT), DESKWORK_DATA: DATA, DESKWORK_ALLOW_ANON: "1", DESKWORK_ASR_AUTOINSTALL: "0" };
 const server = spawn(process.execPath, [path.join(ROOT, "server/server.js")], { env, cwd: DATA });
@@ -107,6 +145,7 @@ async function call(method, route, body) {
 const finish = (code) => {
   server.kill("SIGTERM");
   try { rmSync(DATA, { recursive: true, force: true }); } catch { /* temp */ }
+  try { rmSync(WTR, { recursive: true, force: true }); } catch { /* temp */ }
   if (fail && serverLog) console.log(`\n--- server log ---\n${serverLog.slice(-2000)}`);
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : code);
@@ -168,6 +207,31 @@ try {
   verdict("runs start empty", (await call("GET", `/api/team/runs?ws=${desk}`)).body?.runs?.length === 0);
   verdict("a trace of an unknown run is empty, not an error", (await call("GET", `/api/team/trace?ws=${desk}&runId=nope`)).body?.total === 0);
   verdict("messaging an unknown run reports, does not hang", (await call("POST", `/api/team/message?ws=${desk}`, { runId: "nope", text: "hi" })).status === 404);
+
+  console.log("── api: worktree spawns ──");
+  const wtSpawn = await call("POST", `/api/team/spawn?ws=${desk}`, { roleId: "arch", task: "work in a worktree", cwd: repoDir, worktree: true });
+  const wtRun = wtSpawn.body?.run;
+  verdict("a worktree spawn is accepted on a repo folder", wtSpawn.status === 200 && !!wtRun?.runId, JSON.stringify(wtSpawn.body).slice(0, 150));
+  verdict("the run records the worktree plan (branch + path)", /^deskwork\//.test(wtRun?.worktree?.branch || "") && /\/worktree$/.test(wtRun?.worktree?.path || ""), JSON.stringify(wtRun?.worktree));
+  if (wtRun?.runId) {
+    const wtMeta = JSON.parse(readFileSync(path.join(DATA, "workspaces", desk, ".desk/team/runs", wtRun.runId, "meta.json"), "utf8"));
+    verdict("the meta carries the repo behind the plan", !!wtMeta.worktree?.repo, JSON.stringify(wtMeta.worktree));
+  }
+  // the spawn itself leaves the main checkout alone: no worktree created, no branch switched
+  const stOut = execFileSync("git", ["status", "--porcelain"], { cwd: repoDir }).toString();
+  const brOut = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: repoDir }).toString().trim();
+  verdict("the spawn leaves the main checkout untouched", stOut === "" && brOut !== (wtRun?.worktree?.branch || ""), `status=${JSON.stringify(stOut)} branch=${brOut}`);
+  const nonRepo = await call("POST", `/api/team/spawn?ws=${desk}`, { roleId: "arch", task: "x", cwd: WTR, worktree: true });
+  verdict("a worktree spawn outside a repo is refused", nonRepo.status === 400 && /not inside a git repository/i.test(nonRepo.body?.error || ""), JSON.stringify(nonRepo.body).slice(0, 150));
+  const sandboxWt = await call("POST", `/api/team/spawn?ws=${desk}`, { roleId: "arch", task: "x", cwd: "sandbox", worktree: true });
+  verdict("a worktree spawn in a sandbox is refused", sandboxWt.status === 400, JSON.stringify(sandboxWt.body).slice(0, 120));
+  const noCommitDir = mkdtempSync(path.join(tmpdir(), "dw-wt-empty-"));
+  execFileSync("git", ["init"], { cwd: noCommitDir, stdio: "pipe" });
+  const noCommit = await call("POST", `/api/team/spawn?ws=${desk}`, { roleId: "arch", task: "x", cwd: noCommitDir, worktree: true });
+  verdict("a worktree spawn in a repo with no commits is refused", noCommit.status === 400 && /no commits/i.test(noCommit.body?.error || ""), JSON.stringify(noCommit.body).slice(0, 150));
+  const plainSpawn = await call("POST", `/api/team/spawn?ws=${desk}`, { roleId: "arch", task: "direct", cwd: repoDir });
+  verdict("a plain spawn on the repo carries no worktree", plainSpawn.status === 200 && plainSpawn.body?.run?.worktree === null, JSON.stringify(plainSpawn.body?.run?.worktree));
+  for (const rid of [wtRun?.runId, plainSpawn.body?.run?.runId]) if (rid) await call("POST", `/api/team/abort?ws=${desk}`, { runId: rid });
 
   console.log("── api: delete clears the assignment ──");
   await call("POST", "/api/teams/delete", { id: "eng" });

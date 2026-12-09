@@ -1596,7 +1596,7 @@ async function api(req, res, url) {
     const id = await deskOf(url);
     const b = await readJsonBody(req);
     try {
-      const out = await team.spawnRun(id, { roleId: b.roleId, task: b.task, cwd: b.cwd });
+      const out = await team.spawnRun(id, { roleId: b.roleId, task: b.task, cwd: b.cwd, worktree: b.worktree === true });
       return json(res, 200, out);
     } catch (e) {
       return json(res, e.status || 400, { error: e.message });

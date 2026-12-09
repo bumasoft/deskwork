@@ -8708,6 +8708,7 @@ function renderTeamStrip() {
     const info = el("div", "teamruninfo");
     info.append(el("b", "", run.roleName));
     info.append(el("span", "teamruntask", run.task));
+    if (run.worktree) info.append(el("span", "teamrunbranch", `⎇ ${run.worktree.branch}`)); // a worktree run: the branch its changes will land on
     if (run.lastReport) info.append(el("span", "teamrunreport", run.lastReport));
     if (run.error) info.append(el("span", "teamrunerror", run.error));
     row.append(info);
