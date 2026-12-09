@@ -179,8 +179,18 @@ off — and it tells you when it does. A subagent:
 - **wakes the assistant on its own** when it finishes or fails, with a report — nobody polls;
 - costs real tokens: a spawn is a full conversation, and handing an idle worker a follow-up starts a turn.
 
+**On a repo, the work happens either on the current branch or in an isolated worktree** — the
+assistant decides per spawn and tells you which. Small changes that should land on the branch you are
+on are worked directly; parallel or risky work on the same repo gets its own **git worktree**: a
+dedicated branch (`deskwork/<runId>`) cut from the repo's current HEAD, which the subagent creates
+itself and works in alone. Uncommitted changes in your checkout are not part of it, and it never
+touches your branch. Its report names the branch and the folder where its changes are, and the
+worktree stays put until you decide: merge it, or delete it (the assistant can walk you through
+either, or you can do it in a terminal). **🔥 fire** on the desk removes the desk's worktrees along
+with its run folders; nothing else cleans them up behind your back.
+
 **Watching it.** While a subagent runs, a sticky banner sits at the top of the desk — *the team at work —
-N subagents* — with a chip per running worker (role and task) and a **stop** button on each. A chip opens
+N subagents* — with a chip per running worker (role and task — and the branch, for a worktree run) and a **stop** button on each. A chip opens
 that worker's trace; **traces →** opens the trace drawer, where the team strip lists every run — who is
 working, who finished, what they last said. Clicking a run opens its trace, painted like the main trace and
 streaming live while it works. The banner and the strip hide when the desk goes quiet.

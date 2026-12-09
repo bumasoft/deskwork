@@ -16,6 +16,7 @@ One person, one Mac, one desk. Nothing here talks to a server of ours, because t
 │   │  chat.js    one child per side chat                           │                        │
 │   │  marks.js   marginalia and the memo                           │                        │
 │   │  team.js    subagent runs: spawn, trace, wake                 │                        │
+│   │  worktree.js  worktree checks + cleanup for team runs                   │                        │
 │   └───────────────────────────────────────────────────────────────┘                        │
 │                                                                                             │
 │   ┌──────────────── renderer (public/) ───────────────────────────┐                         │
@@ -96,6 +97,15 @@ The parts that matter:
 - **Records.** Each run is a folder under the desk's `.desk/team/runs/<runId>/` — `meta.json`,
   `trace.jsonl`, `sessions/` — the same event vocabulary as the desk trace. See
   [data-model.md](data-model.md).
+- **Worktrees.** `team_spawn` takes `worktree: true` for a subagent that should work in an isolated
+  git worktree instead of on the repo's current branch. The server never runs `git worktree add`:
+  it checks the base folder is inside a repo with commits (refusing the spawn early otherwise),
+  records the plan — branch `deskwork/<runId>`, path under the run folder — and the subagent's task
+  carries the instruction block that tells it to create the worktree itself, work only there, and
+  report where its changes are. `server/worktree.js` is the server's half: a read-only repo check,
+  `worktree list` for status, and the fireDesk cleanup (`worktree remove` + `prune`) — with its own
+  allowlist, because `git.js`'s write door stays the four words its header promises. Finished runs
+  keep their worktree for review; merging or deleting it is the human's call.
 
 ## The desk on disk
 
@@ -124,6 +134,7 @@ is a workspace folder inside it. See [data-model.md](data-model.md).
 | add a UI surface | `public/index.html` + `public/app.js`; give the modal `role="dialog" aria-modal="true"` and an accessible name — the focus trap is automatic |
 | change the assistant's instructions | `server/prompt.md`, `server/chat-prompt.md` |
 | add a team tool | `server/team.js` (the manager), `server/deskwork.ts` (the gated tool), `tools/probe/team-probe.mjs` |
+| add a git verb for teams | `server/worktree.js` (its own allowlist — `git.js`'s doors stay as they are), a probe |
 | add a probe | `tools/probe/`, then register it in `tools/probe/run-unit.mjs` if it is Chrome-free |
 
 ## Testing

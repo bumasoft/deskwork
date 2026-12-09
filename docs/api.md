@@ -50,6 +50,11 @@ spawn refuses a desk with no team. A desk that never turned the switch on seats 
 team tools at all; the full table — shapes, validation, the bootstrap rules — is in the skill reference
 above.
 
+`/api/team/spawn` takes an optional `worktree: true`: the subagent then works in an isolated git
+worktree — a branch `deskwork/<runId>` cut from the repo's current HEAD, which the subagent creates
+itself and reports back with the branch and path. The spawn is refused (400) when the folder is not
+inside a repo with commits; runs carry the plan in their `meta.json` and in `/api/team/runs`.
+
 ## Limits
 
 Request body 80 MB; one file 24 MB. Audio for `/api/asr` is raw, everything else is JSON.

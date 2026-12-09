@@ -115,7 +115,10 @@ and that its folder exists.
 **Cause:** it may write inside folders you linked — that is the point of linking — and it shows every command
 it runs in the activity trace.
 **Fix:** use git to see and revert (`git status`, `git diff`). To prevent it entirely, put files on the desk
-instead of linking a folder: the desk's own subfolders are read-only to the assistant.
+instead of linking a folder: the desk's own subfolders are read-only to the assistant. If a *subagent* is
+the one editing, you can have it work in an isolated git worktree instead — a dedicated branch it creates
+itself per task, whose report names where the changes are
+([The desk ▸ Teams](using-deskwork.md#teams-subagents-the-assistant-employs)).
 
 ## There is no DMG in Releases to download
 

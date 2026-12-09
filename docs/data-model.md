@@ -143,10 +143,13 @@ Saving replaces the whole team (validation: unique role ids, non-empty name and 
 turns off every desk that had it — a desk never points at a ghost.
 
 A desk's assignment is `{ "team": { "enabled": true, "id": "eng-squad" } }` in its `.desk/settings.json`.
-Its runs live under `.desk/team/runs/<runId>/`: `meta.json` (role, task, cwd, model, status, wake),
-`trace.jsonl` (the run's activity, the same event vocabulary as the desk trace) and `sessions/` (the
-subagent's pi session). Runs do not survive a server restart; ones found `running` at boot are marked
-`interrupted`. Firing the desk deletes `.desk/team/`; clearing traces kills the runs but keeps the files.
+Its runs live under `.desk/team/runs/<runId>/`: `meta.json` (role, task, cwd, model, status, wake — and,
+for a worktree run, the `worktree` plan: the repo behind the base folder, the branch `deskwork/<runId>`,
+and the absolute path of the worktree the subagent creates itself), `trace.jsonl` (the run's activity,
+the same event vocabulary as the desk trace) and `sessions/` (the subagent's pi session). Runs do not
+survive a server restart; ones found `running` at boot are marked `interrupted`. Firing the desk deletes
+`.desk/team/` and removes the desk's worktrees best-effort (`git worktree remove` + `prune`, so no repo
+keeps records of folders that are gone); clearing traces kills the runs but keeps the files.
 
 ## What is never in here
 

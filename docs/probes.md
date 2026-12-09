@@ -8,7 +8,7 @@ real server. The suite lives in `tools/probe/`; the inventory with one line per 
 
 | Command | What runs | Needs |
 | --- | --- | --- |
-| `npm test` | the Chrome-free suites (`run-unit.mjs`): git writes, mark anchoring, the reply bubble, the stream bridge, the API token, the team gate | node only — this is what CI runs on every push |
+| `npm test` | the Chrome-free suites (`run-unit.mjs`): git writes, mark anchoring, the reply bubble, the stream bridge, the API token, the team gate and worktree spawns | node only — this is what CI runs on every push |
 | `npm run test:ui` | `item-smoke.mjs` through the rig, in a real headless Chrome | macOS or Linux + Chrome |
 | `npm run test:probe -- <probe>.mjs` | any single probe, by name, through the same rig | Chrome |
 | `npm run test:assistant` | seats the vendored assistant over RPC and asks for its state, then puts a real PNG through its image pipeline — no model, no network | `npm run fetch:pi` first |

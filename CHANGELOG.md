@@ -29,6 +29,9 @@ First public release.
   mention of teams at all.
 - The assistant stays the manager: it interviews you to define a team — or you edit one by hand in
   Settings ▸ Teams — then employs its roles as background subagents that report back on their own.
+- On a repo, a subagent can work in an isolated git worktree instead of on the current branch — a
+  dedicated branch cut from HEAD that the subagent creates itself — and its report names where the
+  changes are. Merging or deleting the worktree stays the human's call; firing the desk cleans them up.
 - A sticky banner on the desk shows the team at work — who is running, what they are doing, and a stop
   lever — and the trace drawer streams each subagent's trace live, painted like the main trace.
 - Up to five subagents per desk, a 30-minute idle kill, and fire or clear-traces stand them down. Nothing
